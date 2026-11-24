@@ -1,5 +1,5 @@
 === Nexus Lead Suite ===
-Contributors: nexusleadcontributors
+Contributors: mostafijemon
 Tags: leads, analytics, forms, crm, marketing
 Requires at least: 6.2
 Tested up to: 7.1
