@@ -308,7 +308,7 @@ Namespace `/wp-json/nexulesuite_/v1/`. Admin routes require `manage_options`; th
 
 | Area | Routes |
 | --- | --- |
-| Forms | `GET/POST /forms`, `GET/POST /forms/global-appearance`, `GET /form-submissions`, `POST /form-submissions/delete`, `POST /render-shortcode` |
+| Forms | `GET/POST /forms`, `GET/POST /forms/global-appearance`, `GET /form-submissions`, `POST /form-submissions/delete`, `POST /render-shortcode`, `POST /forms/preview` |
 | Captcha | `GET/POST /captcha/recaptcha`, `GET/POST /captcha/turnstile` |
 | Popups and buttons | `GET/POST /popups`, `GET/POST /menu-items`, `GET /menu-items/condition-meta`, `GET /menu-items/content-search` |
 | Email | `GET/POST /emails/templates`, `GET/POST /smtp/settings`, `POST /smtp/test`, `POST /smtp/oauth/start`, `POST /smtp/oauth/disconnect` |
