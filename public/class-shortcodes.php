@@ -2010,18 +2010,28 @@ final class Shortcodes {
 		/* ── Popup overlay CSS (wp_enqueue inline) ── */
 		$popup_css = '/* Nexus Lead Suite – Popup Overlay */
 		.nexulesuite_popup-overlay,.nexulesuite_popup-overlay .nexulesuite_popup,.nexulesuite_popup-overlay .nexulesuite_popup *{font-family:' . $popup_font_stack . '!important;}
-		.nexulesuite_popup-overlay{display:none;position:fixed;inset:0;z-index:999999;align-items:center;justify-content:center;background:rgba(0,0,0,.55);padding:16px;overflow-y:auto;box-sizing:border-box;}
+		.nexulesuite_popup-overlay{display:none;position:fixed;inset:0;z-index:999999;align-items:flex-start;justify-content:center;background:rgba(0,0,0,.55);padding:16px;overflow-y:auto;overscroll-behavior:contain;box-sizing:border-box;}
 		.nexulesuite_popup-overlay.nexulesuite_popup--open{display:flex;}
-		.nexulesuite_popup{position:relative;width:100%;overflow:visible;box-shadow:0 24px 80px rgba(0,0,0,.28);animation:nexulesuite_pop-in .22s ease;box-sizing:border-box;}
-		@keyframes nexulesuite_pop-in{from{opacity:0;transform:translateY(20px) scale(.97)}to{opacity:1;transform:translateY(0) scale(1)}}
-		.nexulesuite_popup__close{position:absolute;top:10px;right:10px;display:flex;align-items:center;justify-content:center;border:none!important;cursor:pointer;line-height:1;z-index:2;border-radius:50%!important;padding:0!important;margin:0!important;box-sizing:border-box!important;min-width:0!important;min-height:0!important;aspect-ratio:1/1;flex:0 0 auto;box-shadow:none!important;transition:opacity .2s,transform .25s cubic-bezier(.34,1.56,.64,1);}
-		.nexulesuite_popup__close:hover{opacity:.9;transform:rotate(90deg) scale(1.1);}
-		.nexulesuite_popup__close:active{transform:rotate(90deg) scale(0.95);}
-		.nexulesuite_popup__header{word-break:break-word;box-sizing:border-box;}
+		/* margin:auto centres the dialog and, unlike align-items:center, keeps its top reachable when it is taller than the screen. */
+		.nexulesuite_popup{position:relative;width:100%;margin:auto;overflow:visible;box-shadow:0 24px 80px rgba(0,0,0,.28);animation:nexulesuite_pop-in .2s ease-out;box-sizing:border-box;}
+		@keyframes nexulesuite_pop-in{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
+		.nexulesuite_popup__close{position:absolute;top:10px;right:10px;display:flex;align-items:center;justify-content:center;border:none!important;cursor:pointer;line-height:1;z-index:2;border-radius:50%!important;padding:0!important;margin:0!important;box-sizing:border-box!important;min-width:0!important;min-height:0!important;aspect-ratio:1/1;flex:0 0 auto;box-shadow:none!important;transition:filter .15s ease;}
+		/* Invisible 44px hit area around the configured icon size. */
+		.nexulesuite_popup__close::after{content:"";position:absolute;top:50%;left:50%;width:44px;height:44px;transform:translate(-50%,-50%);border-radius:50%;}
+		.nexulesuite_popup__close:hover{filter:brightness(.9);}
+		.nexulesuite_popup__close:active{filter:brightness(.8);}
+		.nexulesuite_popup__close:focus-visible{outline:2px solid currentColor!important;outline-offset:2px!important;}
+		/* The configured corner radius lives on the dialog; the two panels have to follow it. */
+		.nexulesuite_popup__header{word-break:break-word;box-sizing:border-box;border-radius:inherit;border-bottom-left-radius:0;border-bottom-right-radius:0;}
 		.nexulesuite_popup__heading{margin:0;line-height:1.3;}
+		/* Theme heading rules would otherwise repaint and resize the title set in the builder. */
+		.nexulesuite_popup-overlay .nexulesuite_popup .nexulesuite_popup__heading :is(h1,h2,h3,h4,h5,h6,p){color:inherit;font-size:inherit;line-height:inherit;letter-spacing:normal;text-transform:none;margin:0;padding:0;}
 		.nexulesuite_popup__sub{margin-top:6px;opacity:.85;font-size:.875em;}
-		.nexulesuite_popup__body{word-break:break-word;box-sizing:border-box;text-align:start;}
+		.nexulesuite_popup__body{word-break:break-word;box-sizing:border-box;text-align:start;border-radius:inherit;border-top-left-radius:0;border-top-right-radius:0;}
 		.nexulesuite_popup__body *{max-width:100%;}
+		.nexulesuite_popup__body>:first-child{margin-top:0;}
+		.nexulesuite_popup__body>:last-child{margin-bottom:0;}
+		@media (prefers-reduced-motion:reduce){.nexulesuite_popup{animation:none;}.nexulesuite_popup__close{transition:none;}}
 		.nexulesuite_popup-overlay .nexulesuite_popup__body .nexulesuite_st-form,
 		.nexulesuite_popup__body .nexulesuite_st-form{border:none!important;box-shadow:none!important;outline:none!important;background:transparent!important;}
 		.nexulesuite_popup-overlay .nexulesuite_popup__body .nexulesuite_st-form>form.nexulesuite_st-form__body,
@@ -2474,8 +2484,8 @@ final class Shortcodes {
 }
 .nexulesuite_bottom-nav__inner {
   container-type: inline-size;
-  --nexulesuite_nav-gap: 4px;
-  --nexulesuite_nav-fs-min: 10px;
+  --nexulesuite_nav-gap: 6px;
+  --nexulesuite_nav-fs-min: 12px;
   --nexulesuite_nav-fs-max: ' . $global_fs . 'px;
   /* 280px viewport − 12px padding each side */
   --nexulesuite_nav-inner-min: 256px;
@@ -2502,6 +2512,9 @@ final class Shortcodes {
   line-height: 1.2;
   white-space: nowrap;
   overflow: visible;
+  /* These are the main tap targets on a phone; never smaller than a fingertip. */
+  min-height: 44px;
+  -webkit-tap-highlight-color: transparent;
   font-size: clamp(
     var(--nexulesuite_nav-fs-min),
     calc(
@@ -2546,6 +2559,13 @@ final class Shortcodes {
   40% { transform: translateX(4px); }
   60% { transform: translateX(-3px); }
   80% { transform: translateX(3px); }
+}
+/* The bar only shows on touch-sized screens, where hover effects never fire: answer the press itself. */
+.nexulesuite_bottom-nav__btn:active { filter: brightness(0.9); }
+.nexulesuite_bottom-nav__btn:focus-visible { outline: 2px solid currentColor; outline-offset: -4px; }
+@media (prefers-reduced-motion: reduce) {
+  .nexulesuite_bottom-nav__btn { transition: none; }
+  .nexulesuite_bottom-nav__btn:hover { transform: none; animation: none; }
 }
 ';
 		wp_add_inline_style( 'nexulesuite_bottom-nav', $css );
