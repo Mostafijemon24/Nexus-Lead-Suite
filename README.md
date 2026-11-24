@@ -133,7 +133,7 @@ Settings are stored in WordPress options prefixed `nexulesuite_`.
 | Settings tab | Contents |
 | --- | --- |
 | General & Navigation | Footer navigation, events email template, client report access, report logo, global font |
-| Auto PopUp Logic | Which popup opens automatically, its triggers, and excluded pages |
+| Auto Popup Logic | Which popup opens automatically, its triggers, and excluded pages |
 | AI Chatbot | Provider or server connection, models, knowledge-base training, FAQ, quick-action buttons, Auto-Setup |
 | SMTP / Email | Mailer, From name and address, test send |
 | Export Settings | Export and import of a full JSON backup of settings and records |
@@ -354,25 +354,32 @@ admin menu slug are `nexus-lead-suite`.
 
 ## Development
 
-The admin app is React 18 built with Vite 6 and Tailwind CSS. Source is in `admin/src`; the output is
-`assets/admin/js/main.js` and `assets/admin/css/main.css`.
+The admin app is React 18 built with Vite 6 and Tailwind CSS. The compiled bundle is committed, so PHP-only changes
+need no Node.
+
+| Path | Contents |
+| --- | --- |
+| `admin/src/shell` | App shell: sidebar, routing, page chrome |
+| `admin/src/shared` | Components and helpers used by more than one screen |
+| `admin/src/pages` | One module per admin screen |
+| `admin/src/styles` | Design tokens, base styles, components, and per-page styles |
+
+Rebuild the bundle after changing anything under `admin/src`:
 
 ```bash
 cd admin
 npm ci
-npm run dev
+npm run build
 ```
 
-With the dev server running, load the admin from it by adding this to `wp-config.php`:
+This writes `assets/admin/js/main.js`, `assets/admin/css/main.css` and `assets/admin/vite-manifest.json`. A clean
+build of an unchanged tree reproduces the committed files byte for byte.
+
+For hot reload, run `npm run dev` and add this to `wp-config.php`:
 
 ```php
 define( 'nexulesuite_VITE_DEV', true );
 ```
-
-> [!WARNING]
-> `npm run build` does not currently reproduce the committed bundle. The script runs `vite build` and then
-> `node scripts/patch-manifest.mjs`, but `admin/scripts/` and the Tailwind and PostCSS config files are not in this
-> repository, so the second step fails and `assets/admin/vite-manifest.json` is not regenerated.
 
 ## Troubleshooting
 
