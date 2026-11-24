@@ -107,6 +107,16 @@ final class Rest_Api {
 
 		register_rest_route(
 			'nexulesuite_/v1',
+			'/forms/preview',
+			array(
+				'methods'             => 'POST',
+				'callback'            => array( $this, 'render_form_preview' ),
+				'permission_callback' => array( $this, 'can_manage_settings' ),
+			)
+		);
+
+		register_rest_route(
+			'nexulesuite_/v1',
 			'/settings/general',
 			array(
 				'methods'             => 'GET',
@@ -5726,6 +5736,56 @@ final class Rest_Api {
 	 *
 	 * @return bool
 	 */
+	/**
+	 * Renders one form the way the front end does, for the admin preview.
+	 *
+	 * The form comes from the request, so unsaved edits and templates preview too. It is
+	 * sanitised like a save, then swapped in for the stored forms while the shortcode runs.
+	 * Nothing is written to the database.
+	 *
+	 * @param \WP_REST_Request $request Request.
+	 * @return \WP_REST_Response|\WP_Error
+	 */
+	public function render_form_preview( \WP_REST_Request $request ) {
+		$form = $request->get_param( 'form' );
+		if ( ! is_array( $form ) ) {
+			return new \WP_Error( 'nexulesuite_invalid_form', 'Invalid form.', array( 'status' => 400 ) );
+		}
+
+		// Drafts preview too, and a template without an id still needs one to be found.
+		$form['published'] = true;
+		// A full-page submit would navigate the preview frame away, so the preview always answers in place.
+		$form['submissionMethod'] = 'ajax';
+		if ( empty( $form['id'] ) || ! is_string( $form['id'] ) ) {
+			$form['id'] = 'preview';
+		}
+
+		$clean = $this->sanitize_forms_payload( array( 'forms' => array( $form ) ) );
+		if ( empty( $clean['forms'][0]['id'] ) ) {
+			return new \WP_Error( 'nexulesuite_invalid_form', 'Invalid form.', array( 'status' => 400 ) );
+		}
+
+		$form_id = (string) $clean['forms'][0]['id'];
+		$encoded = $this->encode_payload( $clean );
+		$swap    = static function () use ( $encoded ) {
+			return $encoded;
+		};
+
+		add_filter( 'pre_option_' . self::FORMS_OPTION_KEY, $swap, 9999 );
+		try {
+			$data = \nexulesuite_\build_popup_preview_payload( '[nexulesuite_form id="' . $form_id . '"]', false );
+		} finally {
+			remove_filter( 'pre_option_' . self::FORMS_OPTION_KEY, $swap, 9999 );
+		}
+
+		return rest_ensure_response(
+			array(
+				'success' => true,
+				'data'    => $data,
+			)
+		);
+	}
+
 	public function can_manage_settings(): bool {
 		return current_user_can( 'manage_options' );
 	}

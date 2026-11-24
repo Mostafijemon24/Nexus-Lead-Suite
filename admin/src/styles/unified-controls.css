@@ -1,0 +1,380 @@
+/*
+ * Nexus Lead Suite — one set of controls for every admin screen.
+ *
+ * The component library (components.css) defines the standard. The screens that still
+ * carry older page CSS drifted from it: two button heights, a green toggle on one screen,
+ * 42px and 48px inputs, three looks for a segmented control. This file is imported last
+ * and pulls every control back onto the same metrics:
+ *
+ *   button            36px tall · 14px / 500 · 6px radius
+ *   icon button       32px square · 16px icon
+ *   input / select    36px tall · 14px / 400 · 6px radius
+ *   code-like input   same box · 12.5px mono
+ *   switch            40 × 22px · primary when on
+ *   segmented control 36px tall · 14px / 500 · selected = soft primary
+ *   pill (sub-tabs)   32px tall · 14px / 500
+ *
+ * `!important` appears only where the older page CSS it replaces used it.
+ */
+
+/* ==========================================================================
+   Buttons: one height and one type size
+   ========================================================================== */
+#nexulesuite_admin-root .nls-btn--sm,
+#nexulesuite_admin-root .nls-btn--lg {
+	min-height: 36px;
+	padding: 0 14px;
+	font-size: var(--nls-fs-body);
+}
+
+#nexulesuite_admin-root .nls-btn--sm svg {
+	width: 16px;
+	height: 16px;
+}
+
+/* Merge-tag chips in the email editor are tags to insert, not actions; they stay compact. */
+#nexulesuite_admin-root .nls-em-tags .nls-btn--sm {
+	min-height: 30px;
+	padding: 0 10px;
+	font-size: var(--nls-fs-secondary);
+}
+
+#nexulesuite_admin-root .nls-em-tags .nls-btn--sm svg {
+	width: 14px;
+	height: 14px;
+}
+
+/* Attached Upload / Remove buttons of the live-chat image field. */
+#nexulesuite_admin-root .nexulesuite_ai-livechat .nls-ai-livechat-infile__actions button {
+	font-size: var(--nls-fs-body);
+	font-weight: var(--nls-fw-medium);
+	padding: 0 14px;
+	color: var(--nls-ink-2);
+}
+
+/* ==========================================================================
+   Icon buttons: one size
+   ========================================================================== */
+#nexulesuite_admin-root .nls-icon-btn--sm {
+	width: 32px;
+	height: 32px;
+}
+
+#nexulesuite_admin-root .nls-icon-btn--sm svg {
+	width: 16px;
+	height: 16px;
+}
+
+/* TinyMCE toolbar buttons in the popup heading editor: same corner as every other control. */
+#nexulesuite_admin-root .mce-btn,
+#nexulesuite_admin-root .mce-btn button {
+	border-radius: var(--nls-radius-control) !important;
+}
+
+/* ==========================================================================
+   Pills (sub-tabs and filters)
+   ========================================================================== */
+#nexulesuite_admin-root .nls-pill {
+	font-size: var(--nls-fs-body);
+}
+
+/* ==========================================================================
+   Switches: the smart-buttons "Group enabled" toggle matches .nls-switch
+   ========================================================================== */
+#nexulesuite_admin-root .nexulesuite_gd-toggle {
+	gap: var(--nls-space-3);
+}
+
+#nexulesuite_admin-root .nexulesuite_gd-toggle .track {
+	width: 40px;
+	height: 22px;
+	border-radius: var(--nls-radius-pill);
+	background: var(--nls-gray-300);
+	transition: background-color var(--nls-transition);
+}
+
+#nexulesuite_admin-root .nexulesuite_gd-toggle .knob {
+	top: 3px;
+	left: 3px;
+	width: 16px;
+	height: 16px;
+	box-shadow: 0 1px 2px rgba(15, 23, 42, 0.25);
+	transition: transform var(--nls-transition);
+}
+
+#nexulesuite_admin-root .nexulesuite_gd-toggle.on .track {
+	background: var(--nls-primary);
+}
+
+#nexulesuite_admin-root .nexulesuite_gd-toggle.on .knob {
+	transform: translateX(18px);
+}
+
+#nexulesuite_admin-root .nexulesuite_gd-toggle .lbl {
+	font-size: var(--nls-fs-body);
+	font-weight: var(--nls-fw-medium);
+	color: var(--nls-ink);
+}
+
+#nexulesuite_admin-root .nexulesuite_gd-toggle:focus-visible .track {
+	box-shadow: var(--nls-focus-ring);
+}
+
+/* ==========================================================================
+   Segmented controls: match mode (OR / AND), text alignment, Visual / Code
+   ========================================================================== */
+#nexulesuite_admin-root .nexulesuite_gd-seg,
+#nexulesuite_admin-root .nexulesuite_popups-editor-wrap .nexulesuite_gd-seg,
+#nexulesuite_admin-root .nexulesuite_popups-editor-wrap .seg,
+#nexulesuite_admin-root .nls-pop-editor .seg {
+	padding: 2px;
+	border: 1px solid var(--nls-border);
+	border-radius: var(--nls-radius-control);
+	background: var(--nls-surface-2);
+}
+
+#nexulesuite_admin-root .nexulesuite_gd-seg button,
+#nexulesuite_admin-root .nexulesuite_group-details-wrap .nexulesuite_gd-seg button,
+#nexulesuite_admin-root .nls-pop-editor .nexulesuite_gd-seg button,
+#nexulesuite_admin-root .nexulesuite_popups-editor-wrap .nexulesuite_gd-seg button,
+#nexulesuite_admin-root .nexulesuite_popups-editor-wrap .seg button,
+#nexulesuite_admin-root .nls-pop-editor .seg button {
+	min-height: 30px;
+	height: 30px;
+	padding: 0 14px;
+	border-radius: 4px;
+	font-size: var(--nls-fs-body);
+	font-weight: var(--nls-fw-medium);
+	line-height: 1.2;
+	color: var(--nls-ink-2);
+}
+
+#nexulesuite_admin-root .nexulesuite_popups-editor-wrap .seg.icononly button,
+#nexulesuite_admin-root .nls-pop-editor .seg.icononly button {
+	padding: 0 10px;
+}
+
+#nexulesuite_admin-root .nexulesuite_gd-seg button.active,
+#nexulesuite_admin-root .nexulesuite_popups-editor-wrap .nexulesuite_gd-seg button.active,
+#nexulesuite_admin-root .nexulesuite_popups-editor-wrap .seg button.active,
+#nexulesuite_admin-root .nls-pop-editor .seg button.active {
+	color: var(--nls-primary-hover);
+}
+
+#nexulesuite_admin-root .nexulesuite_gd-seg button .tag,
+#nexulesuite_admin-root .nexulesuite_group-details-wrap .nexulesuite_gd-seg button .tag,
+#nexulesuite_admin-root .nls-pop-editor .nexulesuite_gd-seg button .tag {
+	font-size: var(--nls-fs-secondary);
+	font-weight: var(--nls-fw-normal);
+	letter-spacing: normal;
+	opacity: 1;
+	color: var(--nls-muted);
+}
+
+/* The sliding highlight behind the selected segment. */
+#nexulesuite_admin-root .nexulesuite_gd-seg .glider,
+#nexulesuite_admin-root .nexulesuite_popups-editor-wrap .nexulesuite_gd-seg .glider,
+#nexulesuite_admin-root .nexulesuite_popups-editor-wrap .seg .glider,
+#nexulesuite_admin-root .nls-pop-editor .seg .glider {
+	top: 2px;
+	bottom: 2px;
+	border-radius: 4px;
+	background: var(--nls-primary-soft);
+	box-shadow: inset 0 0 0 1px var(--nls-primary-border);
+}
+
+/* Dock tab lists on Acc & Lang: the pill row reads as pills, the stacked list as buttons. */
+#nexulesuite_admin-root .nls-dock-display-tab,
+#nexulesuite_admin-root .nls-a11y-page .nls-dock-display-tab {
+	min-height: 32px;
+	padding: 0 12px;
+	border: 1px solid var(--nls-border);
+	border-radius: var(--nls-radius-pill);
+	background: var(--nls-surface);
+	color: var(--nls-ink-2);
+	font-size: var(--nls-fs-body);
+	font-weight: var(--nls-fw-medium);
+	letter-spacing: normal;
+	box-shadow: none;
+}
+
+#nexulesuite_admin-root .nls-dock-display-tab:hover,
+#nexulesuite_admin-root .nls-a11y-page .nls-dock-display-tab:hover {
+	background: var(--nls-surface-2);
+	border-color: var(--nls-border-strong);
+	color: var(--nls-ink);
+}
+
+#nexulesuite_admin-root .nls-dock-display-tab.is-active,
+#nexulesuite_admin-root .nls-a11y-page .nls-dock-display-tab.is-active,
+#nexulesuite_admin-root .nls-a11y-page .nls-dock-display-tab[aria-selected="true"] {
+	background: var(--nls-primary-soft);
+	border-color: var(--nls-primary-border);
+	color: var(--nls-primary-hover);
+	box-shadow: none;
+}
+
+#nexulesuite_admin-root .nls-a11y-page .nls-dock-offset-card .nls-dock-offset-tabs .nls-dock-display-tab,
+#nexulesuite_admin-root .nls-dock-offset-card .nls-dock-offset-tabs .nls-dock-display-tab {
+	min-height: 36px;
+	border-radius: var(--nls-radius-control);
+	font-size: var(--nls-fs-body);
+	font-weight: var(--nls-fw-medium);
+}
+
+/* ==========================================================================
+   Inputs and selects: one box
+   ========================================================================== */
+
+/* Popup trigger rows used 42px fields. */
+#nexulesuite_admin-root .nexulesuite_pop-logic-grid .nexulesuite_pop-field input,
+#nexulesuite_admin-root .nexulesuite_pop-logic-grid .nexulesuite_pop-field select {
+	height: 36px;
+	min-height: 36px;
+	max-height: 36px;
+	padding-left: 12px;
+	line-height: 34px;
+	font-size: var(--nls-fs-body);
+	font-weight: var(--nls-fw-normal);
+	color: var(--nls-ink);
+	border-color: var(--nls-border-strong);
+	border-radius: var(--nls-radius-control);
+}
+
+/* Date filters on Analytics. */
+#nexulesuite_admin-root .nls-inline-field input {
+	height: 36px;
+	min-height: 36px;
+	padding: 0 10px;
+	font-size: var(--nls-fs-body);
+	font-weight: var(--nls-fw-normal);
+}
+
+/* Hex colour fields: 36px box, the same mono face as shortcode and class-name fields. */
+#nexulesuite_admin-root .chex,
+#nexulesuite_admin-root .nls-button-colors-inline .nexulesuite_nls-color .chex,
+#nexulesuite_admin-root .nexulesuite_ai-livechat .nls-ai-livechat-toolbar__color .chex,
+#nexulesuite_admin-root .nexulesuite_popups-editor-wrap .chex,
+#nexulesuite_admin-root .nexulesuite_btn-editor-wrap .chex {
+	height: 36px !important;
+	min-height: 36px;
+	padding: 0 12px;
+	border: 1px solid var(--nls-border-strong);
+	border-radius: var(--nls-radius-control);
+	font-family: var(--nls-font-mono);
+	font-size: 12.5px;
+	font-weight: var(--nls-fw-normal);
+	color: var(--nls-ink);
+}
+
+/* The swatch beside a hex field is the same height as the field. */
+#nexulesuite_admin-root .nexulesuite_nls-color .cswatch,
+#nexulesuite_admin-root .nls-button-colors-inline .nexulesuite_nls-color .cswatch {
+	width: 36px !important;
+	height: 36px !important;
+	min-width: 36px !important;
+	min-height: 36px !important;
+	border-radius: var(--nls-radius-control) !important;
+}
+
+/* Offset nudge on Acc & Lang. */
+#nexulesuite_admin-root .nls-a11y-page .nls-a11y-nudge__input,
+#nexulesuite_admin-root .nls-a11y-nudge__input,
+#nexulesuite_admin-root .nls-a11y-page .nls-a11y-nudge__unit-select,
+#nexulesuite_admin-root .nls-a11y-nudge__unit-select {
+	height: 36px;
+	min-height: 36px;
+	font-size: var(--nls-fs-body);
+	font-weight: var(--nls-fw-normal);
+}
+
+/* Popup body in Code mode: the mono face and size of every other code field. */
+#nexulesuite_admin-root .nexulesuite_popups-editor-wrap .content-code {
+	font-family: var(--nls-font-mono);
+	font-size: 12.5px;
+}
+
+/* ==========================================================================
+   TinyMCE toolbar icons
+   ========================================================================== */
+
+/*
+ * The global-font rule printed by PHP sets the chosen font on every element with
+ * !important, which also replaced TinyMCE's icon font: the popup heading editor's
+ * toolbar showed letters where Bold, Italic and the alignment icons belong.
+ */
+#nexulesuite_admin-root .mce-ico {
+	font-family: tinymce, Arial !important;
+}
+
+#nexulesuite_admin-root .mce-ico.mce-i-dashicon,
+#nexulesuite_admin-root i.mce-ico.dashicons {
+	font-family: dashicons !important;
+}
+
+/* ==========================================================================
+   Controls that only appear inside editors, modals and drawers
+   ========================================================================== */
+
+/* Library segmented control (submit method, simulator device switch): same metrics and
+   the same selected state as the other segmented controls above. */
+#nexulesuite_admin-root .nls-seg {
+	padding: 2px;
+}
+
+#nexulesuite_admin-root .nls-seg__btn {
+	min-height: 30px;
+	padding: 0 14px;
+	font-size: var(--nls-fs-body);
+	color: var(--nls-ink-2);
+}
+
+#nexulesuite_admin-root .nls-seg__btn[aria-selected="true"],
+#nexulesuite_admin-root .nls-seg__btn.is-active {
+	background: var(--nls-primary-soft);
+	color: var(--nls-primary-hover);
+	box-shadow: inset 0 0 0 1px var(--nls-primary-border);
+}
+
+/* Form builder: confirmation rule cards used a compact 32px / 13px field. */
+#nexulesuite_admin-root .nls-fb-sel-auto,
+#nexulesuite_admin-root .nls-fb-rule-card__name {
+	min-height: 36px;
+	padding-top: 0;
+	padding-bottom: 0;
+	font-size: var(--nls-fs-body);
+}
+
+#nexulesuite_admin-root .nls-fb-rule-card__name {
+	font-weight: var(--nls-fw-medium);
+}
+
+/* Popup trigger rows: the remove button is a standard icon button. */
+#nexulesuite_admin-root .nexulesuite_pop-icon-btn {
+	width: 32px;
+	height: 32px;
+	border-radius: var(--nls-radius-control);
+}
+
+/* Native date fields render taller than text fields unless the box is pinned. */
+#nexulesuite_admin-root input[type="date"],
+#nexulesuite_admin-root input[type="datetime-local"],
+#nexulesuite_admin-root input[type="time"] {
+	height: 36px;
+	min-height: 36px;
+	padding-top: 0;
+	padding-bottom: 0;
+}
+
+/* Code editors (popup heading source, email template source): one mono size. */
+#nexulesuite_admin-root .nexulesuite_popups-editor-wrap .rte-code,
+#nexulesuite_admin-root .nls-em-code {
+	font-family: var(--nls-font-mono);
+	font-size: 12.5px;
+}
+
+/* The Visual Editor switch in the Analytics header is labelled like a button. */
+#nexulesuite_admin-root .nls-ve-toggle {
+	font-size: var(--nls-fs-body);
+	font-weight: var(--nls-fw-medium);
+}
