@@ -1,0 +1,152 @@
+/*
+ * Overrides: map the legacy per-page palettes onto the shared tokens, and
+ * neutralise the handful of Tailwind utilities that conflict with the
+ * design system (sub-12px text, low-contrast slate-400 text, decorative
+ * display font). Loaded last so it wins over legacy-pages.css.
+ */
+
+/* ---- Legacy per-page palettes → shared tokens ------------------------------
+ * The former build kept nine parallel colour sets. Only the four still
+ * consumed by legacy widget CSS (gd, pop, be, sg) remain; they are defined
+ * once on the app root so every page shares one palette.
+ */
+#nexulesuite_admin-root,
+.nexulesuite_admin-app {
+	--nexulesuite_gd-primary: var(--nls-primary);
+	--nexulesuite_gd-primary-d: var(--nls-primary-hover);
+	--nexulesuite_gd-primary-soft: var(--nls-primary-soft);
+	--nexulesuite_gd-primary-ring: var(--nls-primary-ring);
+	--nexulesuite_gd-ink: var(--nls-ink);
+	--nexulesuite_gd-ink-2: var(--nls-ink-2);
+	--nexulesuite_gd-muted: var(--nls-muted);
+	--nexulesuite_gd-faint: var(--nls-muted);
+	--nexulesuite_gd-line: var(--nls-border);
+	--nexulesuite_gd-line-soft: var(--nls-border-soft);
+	--nexulesuite_gd-paper: var(--nls-surface);
+	--nexulesuite_gd-shadow: var(--nls-shadow-card);
+	--nexulesuite_gd-r-sm: var(--nls-radius-control);
+	--nexulesuite_gd-success: var(--nls-success);
+	--nexulesuite_pop-primary: var(--nls-primary);
+	--nexulesuite_pop-primary-d: var(--nls-primary-hover);
+	--nexulesuite_pop-primary-soft: var(--nls-primary-soft);
+	--nexulesuite_pop-primary-ring: var(--nls-primary-ring);
+	--nexulesuite_pop-pink: var(--nls-primary);
+	--nexulesuite_pop-pink-soft: var(--nls-primary-soft);
+	--nexulesuite_pop-ink: var(--nls-ink);
+	--nexulesuite_pop-ink-2: var(--nls-ink-2);
+	--nexulesuite_pop-muted: var(--nls-muted);
+	--nexulesuite_pop-faint: var(--nls-muted);
+	--nexulesuite_pop-line: var(--nls-border);
+	--nexulesuite_pop-line-soft: var(--nls-border-soft);
+	--nexulesuite_pop-paper: var(--nls-surface);
+	--nexulesuite_pop-canvas: var(--nls-surface-2);
+	--nexulesuite_pop-shadow: var(--nls-shadow-card);
+	--nexulesuite_pop-r-sm: var(--nls-radius-control);
+	--nexulesuite_pop-success: var(--nls-success);
+	--nexulesuite_pop-danger: var(--nls-danger);
+	--nexulesuite_pop-danger-soft: var(--nls-danger-soft);
+	--nexulesuite_pop-track: var(--nls-border);
+	--nexulesuite_be-primary: var(--nls-primary);
+	--nexulesuite_be-primary-d: var(--nls-primary-hover);
+	--nexulesuite_be-primary-soft: var(--nls-primary-soft);
+	--nexulesuite_be-primary-ring: var(--nls-primary-ring);
+	--nexulesuite_be-pink: var(--nls-primary);
+	--nexulesuite_be-pink-soft: var(--nls-primary-soft);
+	--nexulesuite_be-ink: var(--nls-ink);
+	--nexulesuite_be-ink-2: var(--nls-ink-2);
+	--nexulesuite_be-muted: var(--nls-muted);
+	--nexulesuite_be-faint: var(--nls-muted);
+	--nexulesuite_be-line: var(--nls-border);
+	--nexulesuite_be-line-soft: var(--nls-border-soft);
+	--nexulesuite_be-paper: var(--nls-surface);
+	--nexulesuite_be-canvas: var(--nls-surface-2);
+	--nexulesuite_be-shadow: var(--nls-shadow-card);
+	--nexulesuite_be-r-sm: var(--nls-radius-control);
+	--nexulesuite_be-track: var(--nls-border);
+	--nexulesuite_sg-primary: var(--nls-primary);
+	--nexulesuite_sg-primary-d: var(--nls-primary-hover);
+	--nexulesuite_sg-primary-soft: var(--nls-primary-soft);
+	--nexulesuite_sg-primary-ring: var(--nls-primary-ring);
+	--nexulesuite_sg-violet: var(--nls-primary);
+	--nexulesuite_sg-violet-soft: var(--nls-primary-soft);
+	--nexulesuite_sg-ink: var(--nls-ink);
+	--nexulesuite_sg-ink-2: var(--nls-ink-2);
+	--nexulesuite_sg-muted: var(--nls-muted);
+	--nexulesuite_sg-faint: var(--nls-muted);
+	--nexulesuite_sg-line: var(--nls-border);
+	--nexulesuite_sg-line-soft: var(--nls-border-soft);
+	--nexulesuite_sg-paper: var(--nls-surface);
+	--nexulesuite_sg-canvas: var(--nls-surface-2);
+	--nexulesuite_sg-shadow: var(--nls-shadow-card);
+	--nexulesuite_sg-r-sm: var(--nls-radius-control);
+	--nexulesuite_sg-success: var(--nls-success);
+	--nexulesuite_sg-warn: var(--nls-warning);
+	--nexulesuite_sg-warn-soft: var(--nls-warning-soft);
+	--nexulesuite_sg-warn-ink: var(--nls-warning);
+}
+
+/* ---- Tailwind utilities that conflict with the system -----------------------
+ * Pages still carry utility classes in places. The ones below are redefined
+ * at root scope so no text falls under 12px or below AA contrast, and so the
+ * decorative display face is not requested.
+ */
+#nexulesuite_admin-root .text-\[9px\],
+#nexulesuite_admin-root .text-\[10px\],
+#nexulesuite_admin-root .text-\[10\.5px\],
+#nexulesuite_admin-root .text-\[11px\] {
+	font-size: var(--nls-fs-caption);
+	letter-spacing: 0.02em;
+}
+
+#nexulesuite_admin-root .text-slate-400,
+#nexulesuite_admin-root .text-faint {
+	color: var(--nls-muted);
+}
+
+#nexulesuite_admin-root .text-slate-300 {
+	color: var(--nls-gray-400);
+}
+
+#nexulesuite_admin-root .font-display {
+	font-family: var(--nls-font-sans);
+}
+
+#nexulesuite_admin-root .tracking-widest {
+	letter-spacing: 0.06em;
+}
+
+#nexulesuite_admin-root .font-black,
+#nexulesuite_admin-root .font-extrabold {
+	font-weight: var(--nls-fw-bold);
+}
+
+/* Legacy rounded "pill" corner radii on large surfaces become the card radius. */
+#nexulesuite_admin-root .rounded-3xl,
+#nexulesuite_admin-root .rounded-2xl,
+#nexulesuite_admin-root .rounded-card,
+#nexulesuite_admin-root .rounded-tile {
+	border-radius: var(--nls-radius-card);
+}
+
+#nexulesuite_admin-root .rounded-xl {
+	border-radius: 8px;
+}
+
+#nexulesuite_admin-root .shadow-2xl,
+#nexulesuite_admin-root .shadow-xl,
+#nexulesuite_admin-root .shadow-lift {
+	box-shadow: var(--nls-shadow-raised);
+}
+
+#nexulesuite_admin-root .shadow-lg,
+#nexulesuite_admin-root .shadow-md,
+#nexulesuite_admin-root .shadow-card {
+	box-shadow: var(--nls-shadow-card);
+}
+
+/* Shared display-conditions widget (legacy CSS): no text below 12px. */
+#nexulesuite_admin-root .nexulesuite_gd-mode-bar .ml,
+#nexulesuite_admin-root .nexulesuite_gd-seg button .tag,
+#nexulesuite_admin-root .nexulesuite_gd-cond-top .ctag {
+	font-size: var(--nls-fs-caption);
+}
