@@ -1918,6 +1918,16 @@ final class Shortcodes {
 	 * @return void
 	 */
 	public function pre_check_popup_shortcodes(): void {
+		/*
+		 * The live chat can embed a form of its own (contact shortcode, or a quick-action whose
+		 * link is a shortcode). It renders in the footer, after styles are enqueued, so flag it
+		 * here or the form shows up inside the chat without the form stylesheet.
+		 */
+		if ( $this->livechat_embeds_shortcode() ) {
+			self::$did_render = true;
+			return;
+		}
+
 		$popups = get_option( self::POPUPS_OPTION_KEY, array() );
 		if ( ! is_array( $popups ) || empty( $popups ) ) {
 			return;
@@ -1961,6 +1971,28 @@ final class Shortcodes {
 				self::$did_render = true;
 			}
 		}
+	}
+
+	/**
+	 * Whether the live chat is on and configured to embed a shortcode (contact form or quick action).
+	 *
+	 * @return bool
+	 */
+	private function livechat_embeds_shortcode(): bool {
+		$opt = get_option( self::GENERAL_SETTINGS_OPTION_KEY, array() );
+		if ( ! is_array( $opt ) || empty( $opt['enableLivechat'] ) || empty( $opt['aiEnabled'] ) ) {
+			return false;
+		}
+		if ( false !== strpos( (string) ( $opt['aiContactShortcode'] ?? '' ), '[' ) ) {
+			return true;
+		}
+		$actions = isset( $opt['aiActions'] ) && is_array( $opt['aiActions'] ) ? $opt['aiActions'] : array();
+		foreach ( $actions as $act ) {
+			if ( is_array( $act ) && false !== strpos( (string) ( $act['url'] ?? '' ), '[' ) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**
@@ -4431,6 +4463,16 @@ final class Shortcodes {
 		.nexulesuite_chat-panel{display:none;width:320px;height:min(510px,calc(100vh - 130px));min-height:0;max-height:min(510px,calc(100vh - 130px));background:<?php echo esc_attr( $chat_bubble_bg ); ?>;border-radius:16px;box-shadow:0 16px 48px rgba(15,23,42,.18);overflow:hidden;flex-direction:column;box-sizing:border-box;}
 		.nexulesuite_chat-panel.nexulesuite_chat-panel--inline-form{height:auto;min-height:0;max-height:min(510px,calc(100vh - 130px));}
 		.nexulesuite_chat-panel.nexulesuite_chat--open{display:flex;animation:nexulesuite_chat-pop-in .22s ease;}
+		/*
+		 * Holding containers for forms that the chat moves into the transcript on demand.
+		 * Their inline display:none does not survive wp_kses (display is not a safe style),
+		 * which left the raw form showing inside the panel. Hide them from the stylesheet.
+		 */
+		#nexulesuite_chat-ai-contactsrc,.nexulesuite_chat-ai-actionform-src{display:none!important;}
+		/* A form shown in the transcript already sits in a chat card; drop the form's own frame so it is not a box in a box. */
+		.nexulesuite_chat-widget .nexulesuite_chat-ai-embedform .nexulesuite_st-form>.nexulesuite_st-form__body,
+		.nexulesuite_chat-widget .nexulesuite_chat-ai-embedform .nexulesuite_st-form.nexulesuite_st-form--minimal>.nexulesuite_st-form__body{border:0!important;box-shadow:none!important;border-radius:0!important;padding:0!important;background:transparent!important;}
+		.nexulesuite_chat-widget .nexulesuite_chat-ai-embedform .nexulesuite_st-form .nexulesuite_st-actions .nexulesuite_st-btn{flex:1 1 auto!important;width:100%!important;}
 		/* When AI is open, the AI column is the only flex child that should grow. */
 		.nexulesuite_chat-panel.nexulesuite_chat-panel--ai-active{display:flex;flex-direction:column;min-height:0;overflow:hidden;}
 		@keyframes nexulesuite_chat-pop-in{from{opacity:0;transform:translateY(16px) scale(.97)}to{opacity:1;transform:translateY(0) scale(1)}}
