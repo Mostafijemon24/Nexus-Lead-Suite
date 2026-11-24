@@ -2554,7 +2554,7 @@ export function SettingsPage() {
       },
       {
         id: "popup",
-        label: "Auto PopUp Logic",
+        label: "Auto Popup Logic",
         icon: Ei,
       },
       {
@@ -3415,7 +3415,7 @@ export function SettingsPage() {
                               e.jsx(ToggleSwitch, {
                                 checked: j.enableAutoPopup,
                                 onChange: () => Ee("enableAutoPopup", !j.enableAutoPopup),
-                                label: "Enable Auto POPUP",
+                                label: "Enable Auto Popup",
                               }),
                               e.jsxs("div", {
                                 className: "nls-field",

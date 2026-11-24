@@ -720,7 +720,7 @@ export function PopupsPage() {
       type: "button",
       onClick: le,
       className: "nls-btn nls-btn--primary",
-      children: [e.jsx(dt, { "aria-hidden": "true" }), "Add New PopUp"],
+      children: [e.jsx(dt, { "aria-hidden": "true" }), "Add New Popup"],
     }),
     footer: e.jsx(StickyFooter, {
       status: "Ready",
@@ -754,12 +754,12 @@ export function PopupsPage() {
         children: [
           e.jsxs("aside", {
             className: "nls-split__aside nls-card",
-            "aria-label": "PopUp Layers",
+            "aria-label": "Popup Layers",
             children: [
               e.jsxs("div", {
                 className: "nls-split__aside-head",
                 children: [
-                  e.jsx("h2", { className: "nls-split__aside-title", children: "PopUp Layers" }),
+                  e.jsx("h2", { className: "nls-split__aside-title", children: "Popup Layers" }),
                   e.jsx(Wl, { size: 16, "aria-hidden": "true", className: "nls-muted" }),
                 ],
               }),
