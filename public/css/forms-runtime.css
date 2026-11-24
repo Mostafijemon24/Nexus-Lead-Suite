@@ -63,6 +63,18 @@
   margin-block-start: var(--wp--style--block-gap, 1.2rem) !important;
 }
 
+/*
+ * In a constrained block layout every block is capped at the theme's content width and
+ * centred. The width reset above opted the form out, so it ran wider than the text and
+ * its left edge sat outside the column. Give it the same cap as its siblings. To make a
+ * form wider, put the shortcode in a Group block and set that group's width.
+ */
+:where(.is-layout-constrained) > .nexulesuite_st-form {
+  max-width: var(--wp--style--global--content-size, 100%) !important;
+  margin-left: auto !important;
+  margin-right: auto !important;
+}
+
 /* Honeypot: off-screen trap for bots (humans should not tab here). */
 .nexulesuite_st-form .nexulesuite_st-hp {
   position: absolute !important;
