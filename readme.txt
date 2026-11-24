@@ -183,6 +183,33 @@ The optional uninstall cleanup removes custom tables (`wp_nexulesuite_interactio
 * Accessibility and language dock: SVG panel icons, one neutral shadow, visible keyboard focus; a hover label no longer covers an open panel.
 * Client report page: labels, fields and buttons follow the admin standard.
 * REST: new `POST /forms/preview` route (administrators only; writes nothing).
+* Restored from 1.2.19–1.2.26, which the 1.2.18 review snapshot had dropped: Exclusion Rules by pasted URL (1.2.19, 1.2.21), phone numbers shown as typed (1.2.25), and the complete backup (1.2.26).
+* Backup: fixed 1.2.26's export returning every table empty and its import stopping part-way; chat logs and AI vectors are now saved and restored. Backups made by 1.2.26 (format 5) import again.
+* Accessibility and language dock: shown on the front end again when enabled in Acc & Lang. The 1.2.23 and 1.2.24 switch-off is not carried over, because the admin page it was waiting for exists.
+
+= 1.2.26 =
+* Backup: export/import now saves and restores the complete plugin — forms (including logic and field colors), menu buttons, popups, emails, appearance, settings, tables, and uploads. After a full plugin delete, importing the JSON on another site recreates the same setup.
+
+= 1.2.25 =
+* Forms: phone fields no longer force US (XXX) XXX-XXXX formatting. Numbers display as typed, including in notification emails. Optional National / International / Character Limit validation still applies.
+
+= 1.2.24 =
+* Accessibility & Language dock removed from the front end (accessibility, translate, live chat, and custom buttons) while the admin controller is rebuilt. Saved settings are untouched; re-enable with add_filter( 'nexulesuite_enable_a11y_dock', '__return_true' ).
+
+= 1.2.23 =
+* Accessibility dock: temporarily hide the front-end Custom Button while the admin controller is being rebuilt. Saved settings are untouched; re-enable via the nexulesuite_a11y_show_custom_button filter or nexulesuite_A11Y_SHOW_CUSTOM_BUTTON constant.
+
+= 1.2.22 =
+* Forms: a failed notification email no longer shows visitors an SMTP error. The configured Thank You message (or redirect) always appears; delivery status is still logged for the admin.
+
+= 1.2.21 =
+* Exclusion Rules: a pasted page link is excluded as that URL. Title search is no longer required.
+
+= 1.2.20 =
+* Admin: restore layout CSS (Tailwind theme tokens). Fixes broken Settings / Auto PopUp chrome after 1.2.19.
+
+= 1.2.19 =
+* Settings → Exclusion Rules: paste a live page/post URL (or search by title) instead of only picking from a 50-item dropdown.
 
 = 1.2.18 =
 * Compatibility: fixed a fatal parse error on PHP 7.4/7.x by renaming the reserved-word namespace segment `Public` to `Frontend` (the plugin now loads on its declared minimum PHP 7.4).

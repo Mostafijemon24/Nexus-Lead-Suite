@@ -312,7 +312,7 @@ Namespace `/wp-json/nexulesuite_/v1/`. Admin routes require `manage_options`; th
 | Captcha | `GET/POST /captcha/recaptcha`, `GET/POST /captcha/turnstile` |
 | Popups and buttons | `GET/POST /popups`, `GET/POST /menu-items`, `GET /menu-items/condition-meta`, `GET /menu-items/content-search` |
 | Email | `GET/POST /emails/templates`, `GET/POST /smtp/settings`, `POST /smtp/test`, `POST /smtp/oauth/start`, `POST /smtp/oauth/disconnect` |
-| Settings | `GET/POST /settings/general`, `GET/POST /settings/accessibility-language`, `POST /settings/upload-chat-image`, `POST /settings/upload-report-logo`, `POST /settings/generate-client-access-link`, `GET/POST /settings/client-links`, `DELETE /settings/client-links/{id}`, `GET /settings/full-export`, `POST /settings/full-import` |
+| Settings | `GET/POST /settings/general`, `GET/POST /settings/accessibility-language`, `POST /settings/upload-chat-image`, `POST /settings/upload-report-logo`, `POST /settings/generate-client-access-link`, `GET/POST /settings/client-links`, `DELETE /settings/client-links/{id}`, `GET /settings/full-export`, `POST /settings/full-import`, `GET /settings/resolve-content` |
 | Reports | `GET /reports/activities/list`, `POST /reports/activities/pdf`, `POST /reports/activities/email`, `POST /reports/combined/pdf`, `POST /reports/activities/clear` |
 | Visual editor | `POST /visual-editor/toggle`, `POST /visual-editor/update` |
 | AI (admin) | `POST /ai/test`, `POST /ai/train`, `POST /ai/reset`, `GET/POST /ai/faq`, `POST /ai/autogen`, `POST /ai/autogen/apply`, `GET /ai/logs`, `GET /ai/logs/detail`, `POST /ai/logs/clear` |
