@@ -1627,13 +1627,37 @@ function lu() {
     formId: "",
   };
 }
+// An exclusion row is a published post or page (id) or a pasted URL path (url, id 0).
+function nlsExKey(a) {
+  const o = Number(a == null ? void 0 : a.id);
+  if (o > 0) return `id:${o}`;
+  const i = String((a == null ? void 0 : a.url) || "").trim();
+  return i ? `url:${i}` : "";
+}
+function nlsExLooksLikeUrl(a) {
+  const o = String(a || "").trim();
+  return o
+    ? /^https?:\/\//i.test(o) || o.startsWith("/")
+      ? !0
+      : o.includes(".php") && (o.includes("page_id=") || o.includes("?p="))
+        ? !0
+        : /^[a-z0-9.-]+\.[a-z]{2,}(\/|$)/i.test(o)
+    : !1;
+}
 function au(a) {
-  return (Array.isArray(a) ? a : a && typeof a == "object" ? Object.values(a) : [])
-    .filter((i) => i && typeof i == "object" && i.id != null && !Number.isNaN(Number(i.id)))
-    .map((i) => ({
-      id: Number(i.id),
-      title: String(i.title ?? ""),
-    }));
+  const o = [],
+    i = new Set();
+  return (
+    (Array.isArray(a) ? a : a && typeof a == "object" ? Object.values(a) : []).forEach((d) => {
+      if (!d || typeof d != "object") return;
+      const u = Number(d.id) > 0 ? Number(d.id) : 0,
+        p = String(d.url ?? "").trim(),
+        h = { id: u, title: String(d.title ?? "") || p || (u > 0 ? `#${u}` : ""), url: p },
+        x = nlsExKey(h);
+      !x || i.has(x) || (i.add(x), o.push(h));
+    }),
+    o
+  );
 }
 function Ki(a) {
   if (!a || typeof a != "object") return {};
@@ -2460,19 +2484,19 @@ export function SettingsPage() {
     },
     ul = (g, G) => {
       const re = j[g],
-        be = re.find((je) => je.id === G.id);
-      Ee(g, be ? re.filter((je) => je.id !== G.id) : [...re, G]);
+        be = nlsExKey(G),
+        je = re.some((Ae) => nlsExKey(Ae) === be);
+      Ee(g, je ? re.filter((Ae) => nlsExKey(Ae) !== be) : [...re, G]);
     },
     nlsExPick = (g, G) => {
-      const re = j[g] || [];
-      re.some((je) => Number(je.id) === Number(G.id)) ||
-        Ee(g, [
-          ...re,
-          {
-            id: Number(G.id),
-            title: String(G.title || "Untitled"),
-          },
-        ]);
+      const re = j[g] || [],
+        be = {
+          id: Number(G.id) > 0 ? Number(G.id) : 0,
+          title: String(G.title || G.url || "Untitled"),
+          url: String(G.url || "").trim(),
+        },
+        je = nlsExKey(be);
+      !je || re.some((Ae) => nlsExKey(Ae) === je) || Ee(g, [...re, be]);
     },
     nlsExSearch = async (g, G, re, be) => {
       const je = String(G || "").trim();
@@ -2512,29 +2536,35 @@ export function SettingsPage() {
     nlsExAddLink = async (g, G, re, be, je, Ae) => {
       const Ue = String(G || "").trim();
       if (!Ue) return;
+      const Be = () => (nlsExPick(re, { id: 0, title: Ue, url: Ue }), Ae(""), be([]));
       je(!0);
       try {
-        const Be = new URLSearchParams({
-            search: Ue,
-            types: g,
+        const Se = new URLSearchParams({
+            q: Ue,
+            type: g,
           }),
-          { res: Se, json: ft } = await settingsFetch(`/menu-items/content-search?${Be}`, {
+          { json: ft } = await settingsFetch(`/settings/resolve-content?${Se}`, {
             method: "GET",
           }),
-          mt =
-            Se.ok &&
-            (ft == null ? void 0 : ft.success) &&
-            Array.isArray((ft == null ? void 0 : ft.data) == null ? void 0 : ft.data.results)
-              ? ft.data.results
-              : [],
-          ot = mt.map((Ie) => ({
-            id: Number(Ie.id),
-            title: String(Ie.title || "Untitled"),
-            type: String(Ie.type || g),
-          }));
-        (ot.length === 1 ? (nlsExPick(re, ot[0]), Ae(""), be([])) : be(ot), je(!1));
+          mt = ft == null ? void 0 : ft.data;
+        (ft == null ? void 0 : ft.success) && mt && (Number(mt.id) > 0 || mt.url)
+          ? (nlsExPick(re, mt), Ae(""), be([]))
+          : nlsExLooksLikeUrl(Ue)
+            ? Be()
+            : Array.isArray(mt == null ? void 0 : mt.results) && mt.results.length > 0
+              ? be(
+                  mt.results.map((ot) => ({
+                    id: Number(ot.id),
+                    title: String(ot.title || "Untitled"),
+                    type: String(ot.type || g),
+                    url: String(ot.url || ""),
+                  })),
+                )
+              : (be([]), pt("error", (ft == null ? void 0 : ft.message) || "Could not find that page."));
       } catch {
-        (be([]), je(!1));
+        nlsExLooksLikeUrl(Ue) ? Be() : (be([]), pt("error", "Could not look up that page."));
+      } finally {
+        je(!1);
       }
     },
     dr = GLOBAL_FONT_LIST.filter((g) => !C || g.family.toLowerCase().includes(C.toLowerCase()));
@@ -3556,7 +3586,7 @@ export function SettingsPage() {
                                           e.jsx("div", {
                                             className: "nls-set-results",
                                             children: nlsExPostHits
-                                              .filter((g) => !j.excludePosts.some((G) => Number(G.id) === Number(g.id)))
+                                              .filter((g) => !j.excludePosts.some((G) => nlsExKey(G) === nlsExKey(g)))
                                               .map((g) =>
                                                 e.jsx(
                                                   "button",
@@ -3566,7 +3596,7 @@ export function SettingsPage() {
                                                     onClick: () => {
                                                       (nlsExPick("excludePosts", g),
                                                         setNlsExPostHits((re) =>
-                                                          re.filter((be) => Number(be.id) !== Number(g.id)),
+                                                          re.filter((be) => nlsExKey(be) !== nlsExKey(g)),
                                                         ));
                                                     },
                                                     children: e.jsxs("span", {
@@ -3578,12 +3608,12 @@ export function SettingsPage() {
                                                         }),
                                                         e.jsx("span", {
                                                           className: "nls-list-row__meta",
-                                                          children: "#" + g.id,
+                                                          children: Number(g.id) > 0 ? "#" + g.id : g.url,
                                                         }),
                                                       ],
                                                     }),
                                                   },
-                                                  g.id,
+                                                  nlsExKey(g),
                                                 ),
                                               ),
                                           }),
@@ -3608,7 +3638,7 @@ export function SettingsPage() {
                                                     }),
                                                   ],
                                                 },
-                                                g.id,
+                                                nlsExKey(g),
                                               ),
                                             ),
                                           }),
@@ -3679,7 +3709,7 @@ export function SettingsPage() {
                                           e.jsx("div", {
                                             className: "nls-set-results",
                                             children: nlsExPageHits
-                                              .filter((g) => !j.excludePages.some((G) => Number(G.id) === Number(g.id)))
+                                              .filter((g) => !j.excludePages.some((G) => nlsExKey(G) === nlsExKey(g)))
                                               .map((g) =>
                                                 e.jsx(
                                                   "button",
@@ -3689,7 +3719,7 @@ export function SettingsPage() {
                                                     onClick: () => {
                                                       (nlsExPick("excludePages", g),
                                                         setNlsExPageHits((re) =>
-                                                          re.filter((be) => Number(be.id) !== Number(g.id)),
+                                                          re.filter((be) => nlsExKey(be) !== nlsExKey(g)),
                                                         ));
                                                     },
                                                     children: e.jsxs("span", {
@@ -3701,12 +3731,12 @@ export function SettingsPage() {
                                                         }),
                                                         e.jsx("span", {
                                                           className: "nls-list-row__meta",
-                                                          children: "#" + g.id,
+                                                          children: Number(g.id) > 0 ? "#" + g.id : g.url,
                                                         }),
                                                       ],
                                                     }),
                                                   },
-                                                  g.id,
+                                                  nlsExKey(g),
                                                 ),
                                               ),
                                           }),
@@ -3731,7 +3761,7 @@ export function SettingsPage() {
                                                     }),
                                                   ],
                                                 },
-                                                g.id,
+                                                nlsExKey(g),
                                               ),
                                             ),
                                           }),
