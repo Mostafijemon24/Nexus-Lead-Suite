@@ -3313,7 +3313,7 @@ function FormBehaviorSettings({ form: a, onUpdate: o }) {
                 size: 14,
                 "aria-hidden": "true",
               }),
-              "+ ADD BEHAVIOR",
+              "Add behavior",
             ],
           }),
         ],
@@ -3407,7 +3407,7 @@ function FormBehaviorSettings({ form: a, onUpdate: o }) {
                 size: 14,
                 "aria-hidden": "true",
               }),
-              "+ ADD EMAIL NOTIFICATION",
+              "Add email notification",
             ],
           }),
         ],
@@ -4289,7 +4289,7 @@ function FormCard({
                                                                           onClick: function () {
                                                                             nlsSetColorSub("");
                                                                           },
-                                                                          children: "CLEAR CUSTOMIZATION",
+                                                                          children: "Clear customization",
                                                                         }),
                                                                       ],
                                                                     }),

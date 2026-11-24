@@ -80,11 +80,12 @@
   padding: var(--nls-space-4) 0 var(--nls-space-2);
 }
 
+/* Same field box as every other admin screen (36px, 14px); the panel is narrow, not the fields. */
 #nexulesuite_admin-root .nexulesuite_fui-side input,
 #nexulesuite_admin-root .nexulesuite_fui-side select,
 #nexulesuite_admin-root .nexulesuite_fui-side textarea {
-  min-height: 34px;
-  font-size: var(--nls-fs-secondary);
+  min-height: 36px;
+  font-size: var(--nls-fs-body);
 }
 
 #nexulesuite_admin-root .nexulesuite_fui-side textarea {
@@ -133,14 +134,14 @@
   justify-content: space-between;
   gap: var(--nls-space-3);
   width: 100%;
-  min-height: 42px;
+  min-height: 44px;
   margin: 0;
   padding: 10px var(--nls-space-3);
   border: 0;
   border-radius: 0;
   background: transparent;
   color: var(--nls-ink);
-  font-size: var(--nls-fs-secondary);
+  font-size: var(--nls-fs-body);
   font-weight: var(--nls-fw-medium);
   text-align: left;
   cursor: pointer;
@@ -373,7 +374,7 @@
 }
 
 #nexulesuite_admin-root .nexulesuite_fui-acc__clear {
-  font-size: var(--nls-fs-caption);
+  font-size: var(--nls-fs-body);
   letter-spacing: 0.02em;
   color: var(--nls-primary);
 }
@@ -393,7 +394,7 @@
 }
 
 #nexulesuite_admin-root .nexulesuite_fui-acc__nest-head {
-  min-height: 38px;
+  min-height: 40px;
   padding: 8px var(--nls-space-3);
 }
 
