@@ -989,7 +989,7 @@
 	min-width: 0;
 	font-family: var(--nls-font-mono);
 	font-size: 12.5px;
-	text-transform: uppercase;
+	text-transform: none;
 }
 
 /* ---- Page stacking ------------------------------------------------------- */

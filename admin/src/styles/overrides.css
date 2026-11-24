@@ -150,3 +150,9 @@
 #nexulesuite_admin-root .nexulesuite_gd-cond-top .ctag {
 	font-size: var(--nls-fs-caption);
 }
+
+/* A few legacy components still carry Tailwind's `uppercase`; labels are sentence case everywhere. */
+#nexulesuite_admin-root .uppercase {
+	text-transform: none;
+	letter-spacing: normal;
+}
