@@ -809,7 +809,10 @@ export function PopupsPage() {
                               }),
                               e.jsx("button", {
                                 type: "button",
-                                onClick: () => ie(L.id),
+                                onClick: () => {
+                                  if (window.confirm(`Delete the popup "${L.name || "Untitled popup"}"? It is removed for good when you save.`))
+                                    ie(L.id);
+                                },
                                 className: "nls-icon-btn nls-icon-btn--sm nls-icon-btn--danger",
                                 "aria-label": "Delete",
                                 children: e.jsx(yt, {}),

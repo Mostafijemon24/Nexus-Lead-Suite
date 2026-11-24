@@ -5709,7 +5709,7 @@ A: 30-day money-back guarantee on annual plans.`,
                                       e.jsx("p", {
                                         className: "nls-card__desc",
                                         children:
-                                          "Settings, forms, popups, emails, nav, analytics & uploads — one JSON file.",
+                                          "Settings, forms, popups, email templates, smart buttons, submissions, analytics and uploaded media in one JSON file.",
                                       }),
                                     ],
                                   }),
@@ -5718,27 +5718,47 @@ A: 30-day money-back guarantee on annual plans.`,
                                   className: "nls-card__body",
                                   children: e.jsxs("button", {
                                     type: "button",
-                                    onClick: () => {
-                                      const g = {
-                                          version: a,
-                                          settings: j,
-                                        },
-                                        G = new Blob([JSON.stringify(g, null, 2)], {
-                                          type: "application/json",
-                                        }),
-                                        re = URL.createObjectURL(G),
-                                        be = document.createElement("a");
-                                      ((be.href = re),
-                                        (be.download = "nexus-settings-export.json"),
-                                        be.click(),
-                                        URL.revokeObjectURL(re));
+                                    onClick: async () => {
+                                      /*
+                                       * The card promises settings, forms, popups, emails, navigation, analytics and
+                                       * uploads in one file. That is the server's full bundle; this button used to
+                                       * save only the general settings held in this screen's state.
+                                       */
+                                      const nlsDownload = (nlsData, nlsName) => {
+                                        const G = new Blob([JSON.stringify(nlsData, null, 2)], {
+                                            type: "application/json",
+                                          }),
+                                          re = URL.createObjectURL(G),
+                                          be = document.createElement("a");
+                                        ((be.href = re), (be.download = nlsName), be.click(), URL.revokeObjectURL(re));
+                                      };
+                                      try {
+                                        const { res: nlsRes, json: nlsJson } = await settingsFetch(
+                                          "/settings/full-export?embed_media=1",
+                                          { method: "GET" },
+                                        );
+                                        const nlsBundle = nlsJson && nlsJson.data ? nlsJson.data.bundle : null;
+                                        if (!nlsRes.ok || !nlsBundle) {
+                                          pt(
+                                            "error",
+                                            (nlsJson && nlsJson.message) || "The backup could not be created. Nothing was downloaded.",
+                                          );
+                                          return;
+                                        }
+                                        nlsDownload(
+                                          nlsBundle,
+                                          `nexus-lead-suite-backup-${new Date().toISOString().slice(0, 10)}.json`,
+                                        );
+                                      } catch {
+                                        pt("error", "The backup could not be created. Nothing was downloaded.");
+                                      }
                                     },
                                     className: "nls-btn nls-btn--secondary nls-btn--block",
                                     children: [
                                       e.jsx(Ol, {
                                         size: 16,
                                       }),
-                                      " Export Settings JSON",
+                                      " Export backup",
                                     ],
                                   }),
                                 }),
@@ -5765,7 +5785,7 @@ A: 30-day money-back guarantee on annual plans.`,
                                       e.jsx("p", {
                                         className: "nls-card__desc",
                                         children:
-                                          "Upload a full export (.json). Replaces all plugin data — no Save step.",
+                                          "Upload a full backup (.json). It replaces all plugin data straight away, after you confirm.",
                                       }),
                                     ],
                                   }),
@@ -5778,32 +5798,61 @@ A: 30-day money-back guarantee on annual plans.`,
                                       e.jsx(Vl, {
                                         size: 16,
                                       }),
-                                      " Import Settings JSON",
+                                      " Import backup",
                                       e.jsx("input", {
                                         type: "file",
                                         accept: ".json",
                                         className: "sr-only",
-                                        "aria-label": "Import Settings JSON",
+                                        "aria-label": "Import backup",
                                         onChange: (g) => {
                                           const G = g.target.files[0];
                                           if (!G) return;
                                           const re = new FileReader();
                                           ((re.onload = (be) => {
+                                            let je;
                                             try {
-                                              const je = JSON.parse(be.target.result);
-                                              (je.settings &&
-                                                le((Ae) => ({
-                                                  ...Ae,
-                                                  ...je.settings,
-                                                  ...Ki(je.settings),
-                                                })),
-                                                pt(
-                                                  "success",
-                                                  'Settings imported. Click "Save Configuration" to apply.',
-                                                ));
+                                              je = JSON.parse(be.target.result);
                                             } catch {
                                               pt("error", "Invalid JSON file.");
+                                              return;
                                             }
+                                            if (je && je.nexulesuite_export_format && je.options) {
+                                              /* Full backup: the server replaces all plugin data, as the card says. */
+                                              if (
+                                                !window.confirm(
+                                                  "Import this backup? It replaces every Nexus Lead Suite setting, form, popup, email template, button and stored record on this site. This cannot be undone.",
+                                                )
+                                              )
+                                                return;
+                                              settingsFetch("/settings/full-import", {
+                                                method: "POST",
+                                                body: JSON.stringify({ bundle: je }),
+                                              })
+                                                .then(({ res: nlsRes, json: nlsJson }) => {
+                                                  if (!nlsRes.ok || !(nlsJson && nlsJson.success)) {
+                                                    pt(
+                                                      "error",
+                                                      (nlsJson && nlsJson.message) || "Import failed. Nothing was changed.",
+                                                    );
+                                                    return;
+                                                  }
+                                                  pt("success", "Backup imported. Reloading…");
+                                                  window.setTimeout(() => window.location.reload(), 1200);
+                                                })
+                                                .catch(() => pt("error", "Import failed. Nothing was changed."));
+                                              return;
+                                            }
+                                            if (je && je.settings) {
+                                              /* Settings-only file from an older export: load it into this screen. */
+                                              le((Ae) => ({
+                                                ...Ae,
+                                                ...je.settings,
+                                                ...Ki(je.settings),
+                                              }));
+                                              pt("success", 'Settings loaded from the file. Click "Save Configuration" to apply.');
+                                              return;
+                                            }
+                                            pt("error", "This file is not a Nexus Lead Suite backup.");
                                           }),
                                             re.readAsText(G),
                                             (g.target.value = ""));
@@ -5828,11 +5877,11 @@ A: 30-day money-back guarantee on annual plans.`,
                               children: [
                                 e.jsx("h6", {
                                   className: "nls-set-notice-title",
-                                  children: "Important Notice",
+                                  children: "Importing replaces your data",
                                 }),
                                 e.jsx("p", {
                                   children:
-                                    "Importing a settings file will overwrite your current configuration. Always export a backup before importing.",
+                                    "A full backup replaces every setting, form, popup, template and stored record on this site. Export a backup of this site first.",
                                 }),
                               ],
                             }),

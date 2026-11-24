@@ -3152,6 +3152,32 @@ function Hd(a) {
       })
     : null;
 }
+// Builds the document shown in the preview frame: the site's own styles and scripts around the
+// form markup the server rendered, so the admin sees what a visitor sees. Submitting is answered
+// inside the frame and never reaches the site.
+function buildFormPreviewDoc(a) {
+  const o =
+    '<script>(function(){var f=window.fetch;window.fetch=function(u){var s=String((u&&u.url)||u||"");' +
+    'if(s.indexOf("admin-ajax.php")>-1){return Promise.resolve(new Response(JSON.stringify({success:true,' +
+    'data:{message:"Preview only. Nothing was sent."}}),{status:200,headers:{"Content-Type":"application/json"}}));}' +
+    "return f.apply(this,arguments);};})();</" +
+    "script>";
+  return (
+    '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">' +
+    '<base target="_blank">' +
+    (a.headHtml || "") +
+    "<style>" +
+    (a.css || "") +
+    "</style><style>html,body{margin:0}body{padding:24px 0;overflow-x:hidden}" +
+    "#nexulesuite_a11y-root,.nexulesuite_a11y-dock,#nexulesuite_chat-root,.nexulesuite_bottom-nav{display:none!important}</style>" +
+    o +
+    '</head><body><div class="wp-site-blocks"><div class="entry-content wp-block-post-content has-global-padding is-layout-constrained">' +
+    (a.html || "") +
+    "</div></div>" +
+    (a.footerHtml || "") +
+    "</body></html>"
+  );
+}
 export function FormPreviewModal({ isOpen: a, onClose: o, form: i }) {
   const d = Array.isArray(i == null ? void 0 : i.steps) ? i.steps : [],
     [u, p] = Qe.useState(0),
@@ -3173,6 +3199,45 @@ export function FormPreviewModal({ isOpen: a, onClose: o, form: i }) {
       [f],
     ),
     y = Qe.useRef(null);
+  const [pv, setPv] = Qe.useState({ status: "idle", doc: "" }),
+    [frameH, setFrameH] = Qe.useState(360),
+    frameRef = Qe.useRef(null),
+    pvKey = Qe.useMemo(() => (a && i ? JSON.stringify(i) : ""), [a, i]);
+  Qe.useEffect(() => {
+    if (!pvKey) {
+      setPv({ status: "idle", doc: "" });
+      return;
+    }
+    let T = !1;
+    setPv((F) => (F.status === "ready" ? F : { status: "loading", doc: "" }));
+    settingsFetch("/forms/preview", { method: "POST", body: JSON.stringify({ form: JSON.parse(pvKey) }) })
+      .then(({ res: F, json: V }) => {
+        if (T) return;
+        const z = V == null ? void 0 : V.data;
+        F.ok && z && typeof z.html == "string" && z.html.trim()
+          ? setPv({ status: "ready", doc: buildFormPreviewDoc(z) })
+          : setPv({ status: "error", doc: "" });
+      })
+      .catch(() => {
+        T || setPv({ status: "error", doc: "" });
+      });
+    return () => {
+      T = !0;
+    };
+  }, [pvKey]);
+  const onFrameLoad = () => {
+    const T = frameRef.current,
+      F = T && T.contentDocument,
+      V = T && T.contentWindow;
+    if (!F || !F.body) return;
+    const z = () => setFrameH(Math.max(200, Math.ceil(F.body.getBoundingClientRect().height)));
+    z();
+    V && typeof V.ResizeObserver == "function" && new V.ResizeObserver(z).observe(F.body);
+    // Keys pressed inside the frame never reach the admin page, so Escape is passed on by hand.
+    F.addEventListener("keydown", (w) => {
+      w.key === "Escape" && typeof o == "function" && o();
+    });
+  };
   if (
     (Qe.useEffect(() => {
       const T = y.current;
@@ -3186,7 +3251,7 @@ export function FormPreviewModal({ isOpen: a, onClose: o, form: i }) {
           (T.removeEventListener("input", F, !0), T.removeEventListener("change", F, !0));
         }
       );
-    }, [a, S, h]),
+    }, [a, S, h, pv.status]),
     !a)
   )
     return null;
@@ -3233,9 +3298,32 @@ export function FormPreviewModal({ isOpen: a, onClose: o, form: i }) {
           }),
         ],
       }),
+      pv.status === "error"
+        ? v.jsx("p", {
+            className: "nls-form-preview__note",
+            children: "The live preview could not load, so this is a simplified view.",
+          })
+        : null,
       v.jsx("div", {
         className: "nls-modal__body nls-form-preview__body",
-            children: v.jsxs("div", {
+        children:
+          pv.status === "ready"
+            ? v.jsx("iframe", {
+                ref: frameRef,
+                title: "Form preview",
+                className: "nls-form-preview__frame",
+                sandbox: "allow-scripts allow-same-origin allow-forms",
+                srcDoc: pv.doc,
+                style: { height: frameH },
+                onLoad: onFrameLoad,
+              })
+            : pv.status !== "error"
+              ? v.jsx("p", {
+                  className: "nls-form-preview__status",
+                  role: "status",
+                  children: "Loading preview…",
+                })
+              : v.jsxs("div", {
               className: "mx-auto w-full max-w-2xl rounded-2xl border border-slate-200 bg-white p-6 shadow-sm",
               style: M,
               children: [
