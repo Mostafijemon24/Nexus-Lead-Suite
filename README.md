@@ -173,8 +173,6 @@ Deleting the plugin keeps its data unless the option `nexulesuite_erase_on_unins
 
 ## Integrations
 
-Every integration is off until you configure it.
-
 <details>
 <summary><strong>AI chatbot with a hosted provider</strong></summary>
 
@@ -184,12 +182,11 @@ Every integration is off until you configure it.
 3. Choose a chat model and an embedding model. Anthropic, Groq, DeepSeek, Together AI and xAI have no embedding
    model in the plugin's catalogue, so pair them with another provider for embeddings; Voyage AI is offered for
    embeddings only.
-4. **Test Connection**, then **Train Now** to index your published content into `wp_nexulesuite_ai_vectors`. Train again
-   after large content changes. **Clear Memory** empties the index.
+4. **Test Connection**, then **Train Now** to index your published content into `wp_nexulesuite_ai_vectors`. The index
+   is not updated when content changes, so train again after publishing or editing. **Clear Memory** empties the
+   index.
 5. Add FAQ answers and quick-action buttons if you want them.
 6. Show the widget with **Acc & Lang → Enable Live Chat**, or place `[nexulesuite_chat]` on a page.
-
-The public chat endpoint is rate-limited per IP address.
 </details>
 
 <details>
@@ -280,7 +277,7 @@ the switcher is enabled.
 
 ## Server notes
 
-The plugin runs wherever WordPress 6.2 and PHP 7.4 run. A few settings matter for specific features:
+The plugin runs wherever WordPress 6.2 and PHP 7.4 run. These server settings limit specific features:
 
 | Setting | Affects |
 | --- | --- |
