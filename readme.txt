@@ -4,7 +4,7 @@ Tags: leads, analytics, forms, crm, marketing
 Requires at least: 6.2
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.2.18
+Stable tag: 1.3.00
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -169,6 +169,20 @@ The optional uninstall cleanup removes custom tables (`wp_nexulesuite_interactio
 == Screenshots ==
 
 1. Dashboard (coming soon)
+
+== Changelog ==
+
+= 1.3.00 =
+* Admin: redesigned admin with its buildable source in `admin/src`; buttons, switches, inputs, selects and tabs share one size, font and style on every screen.
+* Admin: deleting a form, popup or email template asks for confirmation first.
+* Admin: Form Preview shows the form as the site renders it, including unsaved edits, drafts and templates. A preview submit sends nothing.
+* Admin: Export Settings exports and imports a full backup (settings, forms, popups, email templates, smart buttons, submissions, analytics, media). Older settings-only files still load.
+* Forms: removed the black frame WordPress core drew around every form; forms follow the theme's content width; the dropdown menu matches its field; clearer locked submit button and focus outlines.
+* Popup: the heading uses the builder's colour and font size; corners follow the configured radius; larger close button.
+* Chat: forms embedded in the chat load their styles and no longer show as raw markup in the panel.
+* Accessibility and language dock: SVG panel icons, one neutral shadow, visible keyboard focus; a hover label no longer covers an open panel.
+* Client report page: labels, fields and buttons follow the admin standard.
+* REST: new `POST /forms/preview` route (administrators only; writes nothing).
 
 = 1.2.18 =
 * Compatibility: fixed a fatal parse error on PHP 7.4/7.x by renaming the reserved-word namespace segment `Public` to `Frontend` (the plugin now loads on its declared minimum PHP 7.4).
