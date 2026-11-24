@@ -6,6 +6,10 @@
 body {
 	margin: 0;
 	padding: 1.25rem;
+	/* Fill the window: a short report otherwise ended in a band of a second background colour. */
+	min-height: 100vh;
+	box-sizing: border-box;
+	background: #f1f5f9;
 }
 .wrap {
 	max-width: 1200px;
@@ -44,27 +48,36 @@ body {
 	margin-bottom: 1rem;
 	background: #fff;
 	padding: 1rem;
-	border-radius: .75rem;
+	border-radius: 10px;
 	border: 1px solid #e2e8f0;
 }
+/* Labels, fields and buttons follow the admin's control standard: sentence case, 36px, 14px, 6px radius. */
 .toolbar label {
 	display: flex;
 	flex-direction: column;
-	font-size: .7rem;
-	font-weight: 700;
-	text-transform: uppercase;
-	letter-spacing: .05em;
-	color: #64748b;
-	gap: .25rem;
+	font-size: .8125rem;
+	font-weight: 600;
+	color: #334155;
+	gap: .375rem;
 }
 .toolbar input[type="text"],
 .toolbar input[type="date"],
 .toolbar input[type="search"] {
-	padding: .45rem .55rem;
+	box-sizing: border-box;
+	height: 36px;
+	padding: 0 .625rem;
 	border: 1px solid #cbd5e1;
-	border-radius: .5rem;
+	border-radius: 6px;
+	font-family: inherit;
 	font-size: .875rem;
+	font-weight: 400;
+	color: #0f172a;
+	background: #fff;
 	min-width: 8rem;
+}
+.toolbar input:focus-visible {
+	outline: 2px solid #4f46e5;
+	outline-offset: 1px;
 }
 .tabs {
 	display: flex;
@@ -77,29 +90,55 @@ body {
 	display: inline-block;
 	padding: .4rem .85rem;
 	border-radius: 999px;
-	font-size: .78rem;
-	font-weight: 700;
+	font-size: .875rem;
+	font-weight: 500;
 	text-decoration: none;
 	border: 1px solid #e2e8f0;
 	background: #fff;
-	color: #475569;
+	color: #334155;
 }
 .tabs a.active {
-	background: #4f46e5;
-	color: #fff;
-	border-color: #4f46e5;
+	background: #eef2ff;
+	color: #4338ca;
+	border-color: #c7d2fe;
 }
 .btn {
+	box-sizing: border-box;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-height: 36px;
 	cursor: pointer;
-	border: none;
-	border-radius: .5rem;
-	padding: .55rem 1rem;
-	font-weight: 700;
-	font-size: .8rem;
+	border: 1px solid transparent;
+	border-radius: 6px;
+	padding: 0 .875rem;
+	font-family: inherit;
+	font-weight: 500;
+	font-size: .875rem;
+	line-height: 1.2;
 }
+.btn:focus-visible {
+	outline: 2px solid #4f46e5;
+	outline-offset: 2px;
+}
+/* One primary action (the download); filtering and printing are secondary. */
 .btn-pdf {
 	background: #4f46e5;
+	border-color: #4f46e5;
 	color: #fff;
+}
+.btn-pdf:hover:not(:disabled) {
+	background: #4338ca;
+	border-color: #4338ca;
+}
+.btn-secondary {
+	background: #fff;
+	border-color: #cbd5e1;
+	color: #334155;
+}
+.btn-secondary:hover {
+	background: #f8fafc;
+	border-color: #94a3b8;
 }
 .btn-pdf:disabled {
 	opacity: .55;
@@ -120,18 +159,17 @@ table {
 	width: 100%;
 	border-collapse: collapse;
 	background: #fff;
-	border-radius: .75rem;
+	border-radius: 10px;
 	overflow: hidden;
 	border: 1px solid #e2e8f0;
-	font-size: .82rem;
+	font-size: .875rem;
 }
 th {
 	text-align: left;
 	background: #f8fafc;
-	color: #64748b;
-	font-size: .68rem;
-	text-transform: uppercase;
-	letter-spacing: .06em;
+	color: #5b6778;
+	font-size: .75rem;
+	font-weight: 600;
 	padding: .65rem .75rem;
 	border-bottom: 1px solid #e2e8f0;
 }
@@ -147,8 +185,8 @@ tr:last-child td {
 	display: inline-block;
 	padding: .15rem .45rem;
 	border-radius: .35rem;
-	font-size: .68rem;
-	font-weight: 700;
+	font-size: .75rem;
+	font-weight: 600;
 }
 .b-forms {
 	background: #dbeafe;
@@ -188,7 +226,7 @@ tr:last-child td {
 	text-align: center;
 	color: #64748b;
 	background: #fff;
-	border-radius: .75rem;
+	border-radius: 10px;
 	border: 1px dashed #cbd5e1;
 }
 
@@ -197,11 +235,12 @@ tr:last-child td {
    Devanagari), so this view is the supported path for non-Latin reports. */
 .btn-print {
 	background: #fff;
-	color: #4f46e5;
+	color: #334155;
 	border: 1px solid #cbd5e1;
 }
 .btn-print:hover {
-	border-color: #4f46e5;
+	background: #f8fafc;
+	border-color: #94a3b8;
 }
 
 /* ── Report sections ─────────────────────────────────────────────────── */
@@ -230,7 +269,7 @@ tr:last-child td {
 .nexulesuite_ca-stat {
 	background: #f8fafc;
 	border: 1px solid #e2e8f0;
-	border-radius: .75rem;
+	border-radius: 10px;
 	padding: .85rem 1rem;
 }
 .nexulesuite_ca-stat__value {
@@ -243,17 +282,15 @@ tr:last-child td {
 .nexulesuite_ca-stat__label {
 	display: block;
 	margin-top: .25rem;
-	font-size: .7rem;
-	font-weight: 700;
-	letter-spacing: .05em;
-	text-transform: uppercase;
-	color: #94a3b8;
+	font-size: .75rem;
+	font-weight: 600;
+	color: #5b6778;
 }
 
 .nexulesuite_ca-card {
 	background: #fff;
 	border: 1px solid #e2e8f0;
-	border-radius: .75rem;
+	border-radius: 10px;
 	padding: 1rem 1.15rem;
 	margin-bottom: .75rem;
 	break-inside: avoid;
@@ -288,7 +325,7 @@ tr:last-child td {
 .nexulesuite_ca-chat {
 	background: #fff;
 	border: 1px solid #e2e8f0;
-	border-radius: .75rem;
+	border-radius: 10px;
 	padding: .75rem 1rem;
 	margin-bottom: .6rem;
 	break-inside: avoid;
@@ -316,10 +353,8 @@ tr:last-child td {
 }
 .nexulesuite_ca-turn span {
 	display: block;
-	font-size: .68rem;
-	font-weight: 700;
-	letter-spacing: .05em;
-	text-transform: uppercase;
+	font-size: .75rem;
+	font-weight: 600;
 	margin-bottom: .15rem;
 }
 .nexulesuite_ca-turn--user span {
@@ -330,8 +365,8 @@ tr:last-child td {
 }
 .nexulesuite_ca-time {
 	margin: 0 0 .9rem;
-	font-size: .68rem;
-	color: #94a3b8;
+	font-size: .75rem;
+	color: #5b6778;
 }
 
 @media print {

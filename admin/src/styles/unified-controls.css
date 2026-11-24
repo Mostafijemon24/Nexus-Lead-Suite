@@ -311,3 +311,70 @@
 #nexulesuite_admin-root i.mce-ico.dashicons {
 	font-family: dashicons !important;
 }
+
+/* ==========================================================================
+   Controls that only appear inside editors, modals and drawers
+   ========================================================================== */
+
+/* Library segmented control (submit method, simulator device switch): same metrics and
+   the same selected state as the other segmented controls above. */
+#nexulesuite_admin-root .nls-seg {
+	padding: 2px;
+}
+
+#nexulesuite_admin-root .nls-seg__btn {
+	min-height: 30px;
+	padding: 0 14px;
+	font-size: var(--nls-fs-body);
+	color: var(--nls-ink-2);
+}
+
+#nexulesuite_admin-root .nls-seg__btn[aria-selected="true"],
+#nexulesuite_admin-root .nls-seg__btn.is-active {
+	background: var(--nls-primary-soft);
+	color: var(--nls-primary-hover);
+	box-shadow: inset 0 0 0 1px var(--nls-primary-border);
+}
+
+/* Form builder: confirmation rule cards used a compact 32px / 13px field. */
+#nexulesuite_admin-root .nls-fb-sel-auto,
+#nexulesuite_admin-root .nls-fb-rule-card__name {
+	min-height: 36px;
+	padding-top: 0;
+	padding-bottom: 0;
+	font-size: var(--nls-fs-body);
+}
+
+#nexulesuite_admin-root .nls-fb-rule-card__name {
+	font-weight: var(--nls-fw-medium);
+}
+
+/* Popup trigger rows: the remove button is a standard icon button. */
+#nexulesuite_admin-root .nexulesuite_pop-icon-btn {
+	width: 32px;
+	height: 32px;
+	border-radius: var(--nls-radius-control);
+}
+
+/* Native date fields render taller than text fields unless the box is pinned. */
+#nexulesuite_admin-root input[type="date"],
+#nexulesuite_admin-root input[type="datetime-local"],
+#nexulesuite_admin-root input[type="time"] {
+	height: 36px;
+	min-height: 36px;
+	padding-top: 0;
+	padding-bottom: 0;
+}
+
+/* Code editors (popup heading source, email template source): one mono size. */
+#nexulesuite_admin-root .nexulesuite_popups-editor-wrap .rte-code,
+#nexulesuite_admin-root .nls-em-code {
+	font-family: var(--nls-font-mono);
+	font-size: 12.5px;
+}
+
+/* The Visual Editor switch in the Analytics header is labelled like a button. */
+#nexulesuite_admin-root .nls-ve-toggle {
+	font-size: var(--nls-fs-body);
+	font-weight: var(--nls-fw-medium);
+}

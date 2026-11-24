@@ -683,6 +683,20 @@
   outline: none !important;
 }
 
+/*
+ * The menu is appended to <body>, outside the form, so the form's border-box reset and
+ * font never reached it: it rendered 14px wider than its field (padding and border added
+ * to the width set in JS), which pushed the selected tick past the edge, and it fell back
+ * to the theme's font.
+ */
+.nexulesuite_st-select-menu,
+.nexulesuite_st-select-menu * {
+  box-sizing: border-box !important;
+}
+.nexulesuite_st-select-menu {
+  font-family: var(--nexulesuite_font, inherit) !important;
+}
+
 @keyframes nexulesuite_st-dd-in {
   from {
     opacity: 0;
@@ -1535,8 +1549,9 @@
 }
 
 .nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-select-btn {
-  padding: 9px 10px !important;
-  border-radius: 2px !important;
+  /* Same box as a text field; the dropdown used to sit 7px shorter than the inputs around it. */
+  padding: var(--nexulesuite_st-field-pad) calc(var(--nexulesuite_st-field-pad) + 2px) !important;
+  border-radius: var(--nexulesuite_st-form-field-radius, 2px) !important;
   border-width: 1px !important;
   background: #ffffff !important;
   color: #111111 !important;

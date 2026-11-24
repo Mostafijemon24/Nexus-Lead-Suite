@@ -125,7 +125,7 @@ $nexulesuite_ca_meta    = is_array( $nexulesuite_ca_report['meta'] ?? null ) ? $
 			<label style="flex:1;min-width:12rem;"><?php esc_html_e( 'Search', 'nexus-lead-suite' ); ?>
 				<input type="search" name="q" value="<?php echo esc_attr( $nexulesuite_ca_search ); ?>" placeholder="<?php esc_attr_e( 'Keyword…', 'nexus-lead-suite' ); ?>">
 			</label>
-			<button class="btn btn-pdf" type="submit" style="background:#0f172a;"><?php esc_html_e( 'Apply filters', 'nexus-lead-suite' ); ?></button>
+			<button class="btn btn-secondary" type="submit"><?php esc_html_e( 'Apply filters', 'nexus-lead-suite' ); ?></button>
 			<button type="button" class="btn btn-pdf" id="nexulesuite_client-pdf"><?php esc_html_e( 'Download PDF', 'nexus-lead-suite' ); ?></button>
 			<button type="button" class="btn btn-print" id="nexulesuite_client-print"><?php esc_html_e( 'Print / Save as PDF', 'nexus-lead-suite' ); ?></button>
 			<p id="nexulesuite_client-pdf-msg" class="nexulesuite_client-pdf-msg" role="status" aria-live="polite" hidden></p>

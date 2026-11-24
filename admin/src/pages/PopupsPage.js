@@ -710,7 +710,7 @@ export function PopupsPage() {
         ? ""
         : L.replace(
             /\[forminator_form.*?\]/g,
-            '<div style="background:#f8fafc; border:2px dashed #cbd5e1; height:100px; display:flex; align-items:center; justify-content:center; border-radius:12px; color:#94a3b8; font-weight:600; font-size:11px;">FORM INTEGRATION PREVIEW</div>',
+            '<div style="background:#f8fafc; border:2px dashed #cbd5e1; height:100px; display:flex; align-items:center; justify-content:center; border-radius:12px; color:#94a3b8; font-weight:600; font-size:11px;">Form integration preview</div>',
           );
   return e.jsxs(PageFrame, {
     title: "Popups",
