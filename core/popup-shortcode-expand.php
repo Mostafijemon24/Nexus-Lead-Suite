@@ -264,7 +264,7 @@ function expand_popup_body_shortcodes( string $raw ): string {
  * @param string $raw Popup body (may contain shortcodes).
  * @return array{html:string,css:string,headHtml:string,footerHtml:string}
  */
-function build_popup_preview_payload( string $raw ): array {
+function build_popup_preview_payload( string $raw, bool $popup_context = true ): array {
 	$output_buffer_level = ob_get_level();
 	ob_start();
 	try {
@@ -275,7 +275,8 @@ function build_popup_preview_payload( string $raw ): array {
 			do_action( 'wp_enqueue_scripts' );
 		}
 
-		$html = expand_popup_body_shortcodes( $raw );
+		// Outside a popup (the form preview) the shortcode renders exactly as it does on a page.
+		$html = $popup_context ? expand_popup_body_shortcodes( $raw ) : do_shortcode( $raw );
 
 		ob_start();
 		wp_print_styles();

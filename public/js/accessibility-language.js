@@ -180,6 +180,35 @@
 		return node;
 	}
 
+	/*
+	 * Card icons. They were text glyphs and an emoji, which every platform draws at a
+	 * different size and weight; these share one 24px grid and one stroke. Static markup only.
+	 */
+	var CARD_ICONS = {
+		textSize: '<path d="M3 19 8 6l5 13M4.9 15h6.2"/><path d="M21 19v-6M21 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z"/>',
+		contrast: '<circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18Z" fill="currentColor"/>',
+		dyslexia: '<path d="M5 6h14M12 6v13M9 19h6"/>',
+		links: '<rect x="2.5" y="8.5" width="11" height="7" rx="3.5"/><rect x="10.5" y="8.5" width="11" height="7" rx="3.5"/>',
+		pause: '<rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/>',
+		cursor: '<path d="m5 4 14 6.5-6 2-2 6Z"/>',
+		spacing: '<path d="M11 6h10M11 12h10M11 18h10M5 5v14M2.5 7.5 5 5l2.5 2.5M2.5 16.5 5 19l2.5-2.5"/>',
+		mask: '<rect x="3" y="9" width="18" height="6" rx="1"/><path d="M3 5h18M3 19h18"/>',
+		focus: '<path d="M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M20 15v4a1 1 0 0 1-1 1h-4M9 20H5a1 1 0 0 1-1-1v-4"/><circle cx="12" cy="12" r="2.5"/>',
+		speech: '<path d="M4 9h3l5-4v14l-5-4H4Z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"/>',
+	};
+
+	function cardIcon(key) {
+		var shapes = CARD_ICONS[key];
+		if (!shapes) {
+			return el('span', { className: 'nexulesuite_a11y-card__icon', 'aria-hidden': 'true', text: key || '' });
+		}
+		return el('span', {
+			className: 'nexulesuite_a11y-card__icon',
+			'aria-hidden': 'true',
+			html: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" focusable="false">' + shapes + '</svg>',
+		});
+	}
+
 	function card(opts) {
 		var btn = el('button', {
 			type: 'button',
@@ -188,7 +217,7 @@
 			'aria-pressed': opts.on ? 'true' : 'false',
 			onClick: opts.onClick,
 		}, [
-			el('span', { className: 'nexulesuite_a11y-card__icon', text: opts.icon || '' }),
+			cardIcon(opts.icon),
 			el('span', { className: 'nexulesuite_a11y-card__label', text: opts.label }),
 		]);
 		if (opts.extra) btn.appendChild(opts.extra);
@@ -335,7 +364,7 @@
 		var grid = el('div', { className: 'nexulesuite_a11y-grid' }, [
 			card({
 				key: 'textSize',
-				icon: 'Aa',
+				icon: 'textSize',
 				label: t('textSize', 'Text Size'),
 				wide: true,
 				on: state.textLevel > 0,
@@ -346,7 +375,7 @@
 			}),
 			card({
 				key: 'highContrast',
-				icon: '◐',
+				icon: 'contrast',
 				label: t('contrast', 'Color Contrast'),
 				wide: true,
 				on: state.highContrast || state.invert || state.darkMode || state.grayscale,
@@ -357,7 +386,7 @@
 			}),
 			card({
 				key: 'dyslexia',
-				icon: 'Df',
+				icon: 'dyslexia',
 				label: t('dyslexia', 'Dyslexia Friendly Font'),
 				on: state.dyslexia,
 				onClick: function () {
@@ -366,7 +395,7 @@
 			}),
 			card({
 				key: 'highlightLinks',
-				icon: '⛓',
+				icon: 'links',
 				label: t('highlightLinks', 'Highlight Links'),
 				on: state.highlightLinks,
 				onClick: function () {
@@ -375,7 +404,7 @@
 			}),
 			card({
 				key: 'pauseAnimations',
-				icon: '⏸',
+				icon: 'pause',
 				label: t('pauseAnimations', 'Pause Animations'),
 				on: state.pauseAnimations,
 				onClick: function () {
@@ -384,7 +413,7 @@
 			}),
 			card({
 				key: 'bigCursor',
-				icon: '↖',
+				icon: 'cursor',
 				label: t('bigCursor', 'Bigger Cursor'),
 				on: state.bigCursor,
 				onClick: function () {
@@ -393,7 +422,7 @@
 			}),
 			card({
 				key: 'spacing',
-				icon: '↕',
+				icon: 'spacing',
 				label: t('spacing', 'Line & Word Spacing'),
 				on: state.spacing,
 				onClick: function () {
@@ -402,7 +431,7 @@
 			}),
 			card({
 				key: 'readingMask',
-				icon: '▭',
+				icon: 'mask',
 				label: t('readingMask', 'Reading Mask'),
 				on: state.readingMask,
 				onClick: function () {
@@ -411,7 +440,7 @@
 			}),
 			card({
 				key: 'focusIndicator',
-				icon: '▣',
+				icon: 'focus',
 				label: t('focusIndicator', 'Focus Indicator'),
 				on: state.focusIndicator,
 				onClick: function () {
@@ -420,7 +449,7 @@
 			}),
 			card({
 				key: 'tts',
-				icon: '🔊',
+				icon: 'speech',
 				label: t('tts', 'Text to Speech'),
 				wide: true,
 				on: state.tts,

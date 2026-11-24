@@ -18,6 +18,12 @@
   max-width: 100% !important;
   margin: 0 !important;
   padding: 0 !important;
+  /*
+   * The root carries inline custom properties whose names contain "border-width".
+   * WordPress core ships `html :where([style*="border-width"]) { border-style: solid }`,
+   * which matches that inline style and draws a 3px currentColor frame around the form.
+   */
+  border: 0 !important;
   box-sizing: border-box !important;
   font-family: var(--nexulesuite_font, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif) !important;
   /* Base fluid size derived from Settings → field font size. */
@@ -46,6 +52,27 @@
 .nexulesuite_st-form *::before,
 .nexulesuite_st-form *::after {
   box-sizing: border-box !important;
+}
+
+/*
+ * Block themes space siblings with a top margin on the following block. The margin reset
+ * above removed it, so a form sat flush against the paragraph before it. Put back exactly
+ * the theme's own block gap, and only inside block-layout containers.
+ */
+:where(.is-layout-flow, .is-layout-constrained) > * + .nexulesuite_st-form {
+  margin-block-start: var(--wp--style--block-gap, 1.2rem) !important;
+}
+
+/*
+ * In a constrained block layout every block is capped at the theme's content width and
+ * centred. The width reset above opted the form out, so it ran wider than the text and
+ * its left edge sat outside the column. Give it the same cap as its siblings. To make a
+ * form wider, put the shortcode in a Group block and set that group's width.
+ */
+:where(.is-layout-constrained) > .nexulesuite_st-form {
+  max-width: var(--wp--style--global--content-size, 100%) !important;
+  margin-left: auto !important;
+  margin-right: auto !important;
 }
 
 /* Honeypot: off-screen trap for bots (humans should not tab here). */
@@ -479,10 +506,11 @@
 .nexulesuite_st-form .nexulesuite_st-float-wrap:has(.nexulesuite_st-textarea:not(:placeholder-shown)) .nexulesuite_st-float-label,
 .nexulesuite_st-form .nexulesuite_st-float-wrap--filled .nexulesuite_st-float-label {
   top: 0 !important;
+  /* Once floated this is the field's only visible label, so it never drops below 12px. */
   font-size: clamp(
-    10px,
-    calc(var(--nexulesuite_st-fs-label) * 0.78 + 0.1cqi),
-    max(10px, calc(var(--nexulesuite_st-fs-label) * 0.9))
+    12px,
+    calc(var(--nexulesuite_st-fs-label) * 0.85 + 0.1cqi),
+    max(12px, calc(var(--nexulesuite_st-fs-label) * 0.95))
   ) !important;
   font-weight: 500 !important;
   transform: translateY(-50%) !important;
@@ -655,6 +683,20 @@
   outline: none !important;
 }
 
+/*
+ * The menu is appended to <body>, outside the form, so the form's border-box reset and
+ * font never reached it: it rendered 14px wider than its field (padding and border added
+ * to the width set in JS), which pushed the selected tick past the edge, and it fell back
+ * to the theme's font.
+ */
+.nexulesuite_st-select-menu,
+.nexulesuite_st-select-menu * {
+  box-sizing: border-box !important;
+}
+.nexulesuite_st-select-menu {
+  font-family: var(--nexulesuite_font, inherit) !important;
+}
+
 @keyframes nexulesuite_st-dd-in {
   from {
     opacity: 0;
@@ -760,39 +802,26 @@
   opacity: 1 !important;
 }
 
+/* One short nudge is enough to point at the field; the border and ring carry the state. */
 @keyframes nexulesuite_shake-invalid {
   0%,
   100% {
     transform: translateX(0);
   }
-  12% {
-    transform: translateX(-7px);
+  30% {
+    transform: translateX(-4px);
   }
-  24% {
-    transform: translateX(6px);
-  }
-  36% {
-    transform: translateX(-5px);
-  }
-  48% {
-    transform: translateX(4px);
-  }
-  60% {
-    transform: translateX(-3px);
-  }
-  72% {
-    transform: translateX(2px);
+  65% {
+    transform: translateX(3px);
   }
 }
 
 .nexulesuite_st-form .nexulesuite_st-input.nexulesuite_st-input--invalid,
 .nexulesuite_st-form .nexulesuite_st-textarea.nexulesuite_st-input--invalid,
 .nexulesuite_st-form .nexulesuite_st-select.nexulesuite_st-input--invalid {
-  border-color: #f43f5e !important;
-  box-shadow:
-    0 0 0 2px rgba(244, 63, 94, 0.22),
-    0 0 12px 1px rgba(244, 63, 94, 0.32) !important;
-  animation: nexulesuite_shake-invalid 0.52s cubic-bezier(0.36, 0.07, 0.19, 0.97) both !important;
+  border-color: #e11d48 !important;
+  box-shadow: 0 0 0 3px rgba(225, 29, 72, 0.18) !important;
+  animation: nexulesuite_shake-invalid 0.28s ease-out both !important;
 }
 
 .nexulesuite_st-form .nexulesuite_st-input.nexulesuite_st-input--inline-invalid,
@@ -812,10 +841,8 @@
 .nexulesuite_st-form .nexulesuite_st-input.nexulesuite_st-input--invalid:focus,
 .nexulesuite_st-form .nexulesuite_st-textarea.nexulesuite_st-input--invalid:focus,
 .nexulesuite_st-form .nexulesuite_st-select.nexulesuite_st-input--invalid:focus {
-  border-color: #e11d48 !important;
-  box-shadow:
-    0 0 0 2px rgba(244, 63, 94, 0.28),
-    0 0 14px 2px rgba(244, 63, 94, 0.38) !important;
+  border-color: #be123c !important;
+  box-shadow: 0 0 0 3px rgba(225, 29, 72, 0.28) !important;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -989,10 +1016,32 @@
   cursor: default !important;
 }
 
-.nexulesuite_st-form .nexulesuite_st-actions .nexulesuite_st-btn--primary.nexulesuite_st-submit--gated:disabled:not(.nexulesuite_st-btn--loading):not(.nexulesuite_st-btn--success) {
-  opacity: 0.42 !important;
-  filter: grayscale(0.12) !important;
+/*
+ * Submit is locked until the required fields are filled. A faded brand colour left the
+ * label near-invisible (white on a 42% tint), so the locked state is a neutral plate with
+ * readable text instead; the brand colour arriving is the signal that the form can be sent.
+ */
+.nexulesuite_st-form .nexulesuite_st-actions .nexulesuite_st-btn--primary.nexulesuite_st-submit--gated:disabled:not(.nexulesuite_st-btn--loading):not(.nexulesuite_st-btn--success),
+.nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-actions .nexulesuite_st-btn--primary.nexulesuite_st-submit--gated:disabled:not(.nexulesuite_st-btn--loading):not(.nexulesuite_st-btn--success) {
+  opacity: 1 !important;
+  filter: none !important;
+  background: #e7e7e7 !important;
+  border-color: #e7e7e7 !important;
+  color: #5f5f5f !important;
   cursor: not-allowed !important;
+}
+
+/* Keyboard focus for controls that had none of their own. */
+.nexulesuite_st-form .nexulesuite_st-btn:focus-visible,
+.nexulesuite_st-form .nexulesuite_st-form-result-card__dismiss:focus-visible {
+  outline: 2px solid var(--nexulesuite_st-btn, #262626) !important;
+  outline-offset: 2px !important;
+}
+.nexulesuite_st-form .nexulesuite_st-option input:focus-visible,
+.nexulesuite_st-form .nexulesuite_st-consent input:focus-visible,
+.nexulesuite_st-form .nexulesuite_st-consent a:focus-visible {
+  outline: 2px solid var(--nexulesuite_st-btn, #262626) !important;
+  outline-offset: 2px !important;
 }
 
 .nexulesuite_st-form .nexulesuite_st-btn__state-icon {
@@ -1151,7 +1200,7 @@
   .nexulesuite_st-form .nexulesuite_st-float-wrap:has(.nexulesuite_st-textarea:not(:placeholder-shown)) .nexulesuite_st-float-label,
   .nexulesuite_st-form .nexulesuite_st-float-wrap--filled .nexulesuite_st-float-label {
     top: 0 !important;
-    font-size: max(11px, calc(var(--nexulesuite_st-fs-label) * 0.85)) !important;
+    font-size: max(12px, calc(var(--nexulesuite_st-fs-label) * 0.9)) !important;
   }
 
   .nexulesuite_st-form .nexulesuite_st-select {
@@ -1335,10 +1384,30 @@
     calc(var(--nexulesuite_st-fs-label) * 0.85 + 0.25cqi),
     calc(var(--nexulesuite_st-fs-label) * 1.1)
   ) !important;
-  font-weight: 400 !important;
-  color: #616161 !important;
-  letter-spacing: 0.01em !important;
+  /* Group labels sit above radio/checkbox sets; they need to read as the heading of that set. */
+  font-weight: 500 !important;
+  color: #404040 !important;
+  letter-spacing: 0 !important;
   margin: 0 0 0 !important;
+}
+
+.nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-option {
+  color: inherit !important;
+}
+
+.nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-consent {
+  color: #525252 !important;
+}
+
+/* A locked choice dims its label too; before, only the native control looked unavailable. */
+.nexulesuite_st-form .nexulesuite_st-option:has(input:disabled),
+.nexulesuite_st-form .nexulesuite_st-consent:has(input:disabled) {
+  color: #8a8a8a !important;
+  cursor: not-allowed !important;
+}
+.nexulesuite_st-form .nexulesuite_st-option input:disabled,
+.nexulesuite_st-form .nexulesuite_st-consent input:disabled {
+  cursor: not-allowed !important;
 }
 
 .nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-field__help {
@@ -1444,7 +1513,7 @@
 
 .nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-textarea {
   min-height: 118px !important;
-  resize: none !important;
+  resize: vertical !important;
 }
 
 .nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-float-wrap .nexulesuite_st-textarea {
@@ -1457,17 +1526,32 @@
   border-color: #bdbdbd !important;
 }
 
+/*
+ * Focus takes the form's action colour (the builder's button colour), so the field being
+ * typed in, a ticked box and the submit button are the only coloured things in the form.
+ */
 .nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-input:focus,
 .nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-textarea:focus,
 .nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-select:focus {
-  border-color: #525252 !important;
-  box-shadow: 0 0 0 1px #525252 !important;
+  border-color: var(--nexulesuite_st-btn, #525252) !important;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--nexulesuite_st-btn, #525252), transparent 78%) !important;
   background: #ffffff !important;
 }
 
+.nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-input.nexulesuite_st-input--invalid:focus,
+.nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-textarea.nexulesuite_st-input--invalid:focus,
+.nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-select.nexulesuite_st-input--invalid:focus,
+.nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-input.nexulesuite_st-input--inline-invalid:focus,
+.nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-textarea.nexulesuite_st-input--inline-invalid:focus,
+.nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-select.nexulesuite_st-input--inline-invalid:focus {
+  border-color: #be123c !important;
+  box-shadow: 0 0 0 3px rgba(225, 29, 72, 0.28) !important;
+}
+
 .nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-select-btn {
-  padding: 9px 10px !important;
-  border-radius: 2px !important;
+  /* Same box as a text field; the dropdown used to sit 7px shorter than the inputs around it. */
+  padding: var(--nexulesuite_st-field-pad) calc(var(--nexulesuite_st-field-pad) + 2px) !important;
+  border-radius: var(--nexulesuite_st-form-field-radius, 2px) !important;
   border-width: 1px !important;
   background: #ffffff !important;
   color: #111111 !important;
@@ -1475,8 +1559,8 @@
 }
 
 .nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-select-btn:focus {
-  border-color: #525252 !important;
-  box-shadow: 0 0 0 1px #525252 !important;
+  border-color: var(--nexulesuite_st-btn, #525252) !important;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--nexulesuite_st-btn, #525252), transparent 78%) !important;
   background: #ffffff !important;
 }
 
@@ -1515,8 +1599,8 @@
 }
 
 .nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-file-wrap:focus-within {
-  border-color: #525252 !important;
-  box-shadow: 0 0 0 1px #525252 !important;
+  border-color: var(--nexulesuite_st-btn, #525252) !important;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--nexulesuite_st-btn, #525252), transparent 78%) !important;
 }
 
 .nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-file-btn {
@@ -1529,7 +1613,7 @@
 .nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-option input[type="radio"],
 .nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-option input[type="checkbox"],
 .nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-consent input[type="checkbox"] {
-  accent-color: #404040 !important;
+  accent-color: var(--nexulesuite_st-btn, #404040) !important;
 }
 
 .nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-consent a {
@@ -1545,10 +1629,12 @@
 
 .nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-btn {
   flex: 0 0 auto !important;
-  border-radius: 2px !important;
-  font-weight: 700 !important;
-  padding: 9px 20px !important;
-  transition: background 0.15s ease, opacity 0.15s ease !important;
+  border-radius: var(--nexulesuite_st-form-field-radius, 2px) !important;
+  font-weight: 600 !important;
+  /* Same height as a text field, so the button closes the column the fields form. */
+  padding: 11px 24px !important;
+  min-height: 44px !important;
+  transition: background 0.15s ease, color 0.15s ease !important;
 }
 
 .nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-btn--primary {
@@ -1603,6 +1689,79 @@
   .nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-btn {
     min-height: 46px !important;
     padding: 10px 18px !important;
+  }
+}
+
+/*
+ * Result card in the minimal skin: same corner, border and button as the form it replaces,
+ * so the confirmation reads as the form's own answer rather than a dialog dropped on top.
+ */
+.nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-form-result-card {
+  max-width: 30rem !important;
+  border-radius: 4px !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  background: transparent !important;
+}
+
+.nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-form-result-card__inner {
+  padding: clamp(1rem, 4vw, 1.75rem) clamp(0.65rem, 3.5vw, 1.5rem) 0.5rem !important;
+}
+
+.nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-form-result-card__icon {
+  width: 3rem !important;
+  height: 3rem !important;
+}
+
+.nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-form-result-card--success .nexulesuite_st-form-result-card__icon {
+  background: #ecfdf5 !important;
+  color: #047857 !important;
+}
+
+.nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-form-result-card--error .nexulesuite_st-form-result-card__icon {
+  background: #fff1f2 !important;
+  color: #be123c !important;
+}
+
+.nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-form-result-card__title {
+  margin-top: 1rem !important;
+  font-size: 1.125rem !important;
+  font-weight: 600 !important;
+  color: #1a1a1a !important;
+}
+
+.nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-form-result-card__message {
+  font-size: 0.9375rem !important;
+  font-weight: 400 !important;
+  color: #525252 !important;
+}
+
+.nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-form-result-card__dismiss {
+  width: auto !important;
+  min-width: 9rem !important;
+  min-height: 44px !important;
+  margin: 1.25rem auto 1.5rem !important;
+  padding: 11px 24px !important;
+  border: 1px solid #d4d4d4 !important;
+  border-radius: var(--nexulesuite_st-form-field-radius, 2px) !important;
+  background: #ffffff !important;
+  color: #262626 !important;
+  font-size: 0.9375rem !important;
+  font-weight: 600 !important;
+}
+
+.nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-form-result-card__dismiss:hover {
+  background: #f5f5f5 !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nexulesuite_st-form *,
+  .nexulesuite_st-form *::before,
+  .nexulesuite_st-form *::after,
+  .nexulesuite_st-select-menu {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }
 
