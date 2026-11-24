@@ -197,8 +197,8 @@
 }
 .nexulesuite_gd-mode-bar .ml {
   font-size: 11px;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
+  letter-spacing: normal;
+  text-transform: none;
   font-weight: 700;
   color: var(--nexulesuite_gd-muted);
 }
@@ -441,8 +441,8 @@
 .nexulesuite_popups-editor-wrap .lbl {
   display: block;
   font-size: 11px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  letter-spacing: normal;
+  text-transform: none;
   font-weight: 700;
   color: var(--nexulesuite_pop-muted);
   margin-bottom: 8px;
@@ -632,20 +632,20 @@
 }
 .nexulesuite_popups-editor-wrap .clab .t {
   font-size: 11px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  letter-spacing: normal;
+  text-transform: none;
   font-weight: 700;
   color: var(--nexulesuite_pop-muted);
 }
 .nexulesuite_popups-editor-wrap .clab .badge {
   font-size: 10px;
   font-weight: 700;
-  letter-spacing: 0.04em;
+  letter-spacing: normal;
   color: var(--nexulesuite_pop-primary);
   background: var(--nexulesuite_pop-primary-soft);
   padding: 2px 7px;
   border-radius: 6px;
-  text-transform: uppercase;
+  text-transform: none;
 }
 .nexulesuite_popups-editor-wrap .cgroup {
   display: flex;
@@ -685,7 +685,7 @@
   padding: 11px 8px;
   border: 1px solid var(--nexulesuite_pop-line);
   border-radius: 9px;
-  text-transform: uppercase;
+  text-transform: none;
   background: #fff;
   color: var(--nexulesuite_pop-ink);
 }
@@ -711,8 +711,8 @@
   justify-content: space-between;
   align-items: baseline;
   font-size: 11px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  letter-spacing: normal;
+  text-transform: none;
   font-weight: 500;
   color: var(--nexulesuite_pop-muted);
   margin-bottom: 4px;
@@ -878,8 +878,8 @@
 }
 .nexulesuite_popups-editor-wrap .nexulesuite_gd-mode-bar .ml {
   font-size: 11px;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
+  letter-spacing: normal;
+  text-transform: none;
   font-weight: 700;
   color: var(--nexulesuite_pop-muted);
 }
@@ -1198,8 +1198,8 @@
 .nexulesuite_pop-logic-grid .nexulesuite_pop-field label {
   display: block;
   font-size: 11px;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
+  letter-spacing: normal;
+  text-transform: none;
   font-weight: 700;
   color: var(--nexulesuite_pop-muted);
   margin: 0 0 7px;
@@ -1285,8 +1285,8 @@
 .nexulesuite_btn-editor-wrap .lbl {
   display: block;
   font-size: 11px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  letter-spacing: normal;
+  text-transform: none;
   font-weight: 700;
   color: var(--nexulesuite_be-muted);
   margin-bottom: 9px;
@@ -1414,8 +1414,8 @@
   justify-content: space-between;
   align-items: baseline;
   font-size: 11px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  letter-spacing: normal;
+  text-transform: none;
   font-weight: 500;
   color: var(--nexulesuite_be-muted);
   margin-bottom: 4px;
@@ -2147,8 +2147,8 @@
 .nls-a11y-dock-preview .lbl {
   font-size: 11px;
   font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  letter-spacing: normal;
+  text-transform: none;
   color: #64748b;
 }
 .nls-a11y-dock-preview__stage {

@@ -314,8 +314,8 @@
 	background: var(--nls-surface-2);
 	font-size: var(--nls-fs-caption);
 	font-weight: var(--nls-fw-semibold);
-	letter-spacing: 0.02em;
-	text-transform: uppercase;
+	letter-spacing: normal;
+	text-transform: none;
 	color: var(--nls-muted);
 	white-space: nowrap;
 	vertical-align: top;
