@@ -58,6 +58,20 @@ html.translated-rtl font {
   height: auto !important;
   width: auto !important;
   overflow: visible !important;
+  /* One elevation and one focus ring for every dock button, whatever colour it is set to. */
+  --nls-a11y-elev: 0 1px 2px rgba(15, 23, 42, 0.16), 0 6px 16px rgba(15, 23, 42, 0.16);
+  --nls-a11y-elev-hover: 0 2px 4px rgba(15, 23, 42, 0.18), 0 10px 24px rgba(15, 23, 42, 0.2);
+  --nls-a11y-ring: 0 0 0 2px #ffffff, 0 0 0 5px #0f172a;
+}
+
+/*
+ * Form controls do not inherit the font by default, and themes often restyle <button>
+ * (uppercase, letter-spacing, white text). Pin the basics for everything in the widget.
+ */
+.nexulesuite_a11y-root button {
+  font-family: inherit;
+  letter-spacing: normal;
+  text-transform: none;
 }
 
 /* Fixed dock — vertical stack; order controlled via dockButtonOrder */
@@ -120,7 +134,7 @@ html.translated-rtl font {
   border-radius: 50% !important;
   background: var(--nls-a11y-btn-bg);
   color: var(--nls-a11y-btn-text);
-  box-shadow: 0 10px 28px color-mix(in srgb, var(--nls-a11y-btn-bg) 35%, transparent);
+  box-shadow: var(--nls-a11y-elev);
   cursor: pointer;
   display: flex;
   align-items: center;
@@ -132,16 +146,16 @@ html.translated-rtl font {
   transition: transform 0.2s ease, box-shadow 0.2s ease;
 }
 
-.nexulesuite_a11y-dock:hover .nexulesuite_a11y-fab,
-.nexulesuite_a11y-dock:focus-within .nexulesuite_a11y-fab,
+/* Each button answers its own pointer; this one used to grow whenever any dock button was hovered. */
+.nexulesuite_a11y-fab:hover,
 .nexulesuite_a11y-fab:focus-visible {
   transform: translate(var(--nls-btn-ox), var(--nls-btn-oy)) scale(1.06);
-  box-shadow: 0 14px 32px color-mix(in srgb, var(--nls-a11y-btn-bg) 45%, transparent);
+  box-shadow: var(--nls-a11y-elev-hover);
 }
 
 .nexulesuite_a11y-fab:focus-visible {
-  outline: 3px solid #99f6e4;
-  outline-offset: 2px;
+  outline: none;
+  box-shadow: var(--nls-a11y-ring);
 }
 
 .nexulesuite_a11y-fab svg {
@@ -243,14 +257,14 @@ html.translated-rtl font {
 .nexulesuite_a11y-lang-btn {
   background: var(--nls-lang-btn-bg);
   color: var(--nls-lang-btn-text);
-  box-shadow: 0 10px 28px color-mix(in srgb, var(--nls-lang-btn-bg) 35%, transparent);
+  box-shadow: var(--nls-a11y-elev);
 }
 
 .nexulesuite_a11y-chat-btn,
 .nexulesuite_a11y-dock .nexulesuite_chat-trigger {
   background: var(--nls-chat-btn-bg, #2563eb) !important;
   color: var(--nls-chat-btn-text, #ffffff) !important;
-  box-shadow: 0 10px 28px color-mix(in srgb, var(--nls-chat-btn-bg, #2563eb) 35%, transparent) !important;
+  box-shadow: var(--nls-a11y-elev) !important;
 }
 
 .nexulesuite_a11y-dock .nexulesuite_chat-trigger svg,
@@ -280,7 +294,7 @@ html.translated-rtl font {
 .nexulesuite_a11y-custom-btn {
   background: var(--nls-custom-btn-bg, #2563eb);
   color: var(--nls-custom-btn-text, #ffffff);
-  box-shadow: 0 10px 28px color-mix(in srgb, var(--nls-custom-btn-bg, #2563eb) 35%, transparent);
+  box-shadow: var(--nls-a11y-elev);
   text-decoration: none !important;
   transform: translate(var(--nls-btn-ox), var(--nls-btn-oy));
 }
@@ -303,29 +317,33 @@ html.translated-rtl font {
 }
 
 .nexulesuite_a11y-lang-btn:hover,
-.nexulesuite_a11y-lang-btn:focus-visible,
 .nexulesuite_a11y-dock.is-lang-open .nexulesuite_a11y-lang-btn {
-  box-shadow: 0 14px 32px color-mix(in srgb, var(--nls-lang-btn-bg) 45%, transparent);
+  box-shadow: var(--nls-a11y-elev-hover);
 }
 
 .nexulesuite_a11y-chat-btn:hover,
-.nexulesuite_a11y-chat-btn:focus-visible,
-.nexulesuite_a11y-dock .nexulesuite_chat-trigger:hover,
-.nexulesuite_a11y-dock .nexulesuite_chat-trigger:focus-visible {
-  box-shadow: 0 14px 32px color-mix(in srgb, var(--nls-chat-btn-bg, #2563eb) 45%, transparent) !important;
+.nexulesuite_a11y-dock .nexulesuite_chat-trigger:hover {
+  box-shadow: var(--nls-a11y-elev-hover) !important;
 }
 
-.nexulesuite_a11y-custom-btn:hover,
-.nexulesuite_a11y-custom-btn:focus-visible {
-  box-shadow: 0 14px 32px color-mix(in srgb, var(--nls-custom-btn-bg, #2563eb) 45%, transparent);
+.nexulesuite_a11y-custom-btn:hover {
+  box-shadow: var(--nls-a11y-elev-hover);
 }
 
+/*
+ * Keyboard focus: a white gap and a dark ring. The old mint outline had about 1.3:1
+ * contrast against a white page; this pair stays visible on light and dark backgrounds.
+ */
 .nexulesuite_a11y-lang-btn:focus-visible,
+.nexulesuite_a11y-custom-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--nls-a11y-ring);
+}
+
 .nexulesuite_a11y-chat-btn:focus-visible,
-.nexulesuite_a11y-custom-btn:focus-visible,
 .nexulesuite_a11y-dock .nexulesuite_chat-trigger:focus-visible {
-  outline: 3px solid #99f6e4;
-  outline-offset: 2px;
+  outline: none !important;
+  box-shadow: var(--nls-a11y-ring) !important;
 }
 
 .nexulesuite_a11y-lang-btn svg,
@@ -507,6 +525,43 @@ html.translated-rtl font {
 }
 
 /*
+ * Once a button has opened its panel the pointer is still resting on it, so the label
+ * stayed up and covered the panel beside the dock (the chat header's close button).
+ */
+.nexulesuite_a11y-dock [aria-expanded="true"] > .nexulesuite_a11y-dock-tip {
+  opacity: 0 !important;
+  visibility: hidden !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nexulesuite_a11y-fab,
+  .nexulesuite_a11y-lang-btn,
+  .nexulesuite_a11y-chat-btn,
+  .nexulesuite_a11y-custom-btn,
+  .nexulesuite_a11y-dock .nexulesuite_chat-trigger,
+  .nexulesuite_a11y-dock-tip,
+  .nexulesuite_a11y-lang-flyout,
+  .nexulesuite_a11y-card {
+    transition: none !important;
+  }
+  .nexulesuite_a11y-fab:hover,
+  .nexulesuite_a11y-fab:focus-visible {
+    transform: translate(var(--nls-btn-ox), var(--nls-btn-oy));
+  }
+  .nexulesuite_a11y-lang-btn:hover,
+  .nexulesuite_a11y-chat-btn:hover,
+  .nexulesuite_a11y-dock .nexulesuite_chat-trigger:hover {
+    transform: none;
+  }
+  .nexulesuite_a11y-custom-btn:hover {
+    transform: translate(var(--nls-btn-ox), var(--nls-btn-oy));
+  }
+  .nexulesuite_a11y-panel.is-open {
+    animation: none;
+  }
+}
+
+/*
  * Chat trigger lives in the a11y dock — park the panel BESIDE the dock
  * so the FAB stack never covers the conversation window.
  */
@@ -615,12 +670,51 @@ html.nexulesuite_a11y-hosts-chat[data-nls-a11y-pos="center"] .nexulesuite_chat-w
   pointer-events: auto;
 }
 
+/* In the flyout the languages are a menu: plain rows, with the current one marked. */
+.nexulesuite_a11y-lang-flyout {
+  gap: 2px;
+}
+
 .nexulesuite_a11y-lang-flyout .nexulesuite_lang-chip {
   justify-content: flex-start;
   white-space: nowrap;
   box-shadow: none;
   width: 100%;
   box-sizing: border-box;
+  min-height: 36px;
+  padding: 8px 10px;
+  border-color: transparent;
+  border-radius: 8px;
+  background: transparent;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.2;
+}
+
+.nexulesuite_a11y-lang-flyout .nexulesuite_lang-chip:hover {
+  background: #f1f5f9;
+}
+
+.nexulesuite_a11y-lang-flyout .nexulesuite_lang-chip.is-on {
+  outline: none;
+  background: var(--nls-a11y-soft);
+  color: var(--nls-a11y-accent);
+  font-weight: 600;
+}
+
+.nexulesuite_a11y-lang-flyout .nexulesuite_lang-chip.is-on::after {
+  content: "";
+  width: 6px;
+  height: 10px;
+  margin-left: auto;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: translateY(-1px) rotate(45deg);
+}
+
+.nexulesuite_a11y-lang-flyout .nexulesuite_lang-chip:focus-visible {
+  outline: 2px solid var(--nls-a11y-accent);
+  outline-offset: -2px;
 }
 
 .nexulesuite_a11y-panel {
@@ -717,14 +811,26 @@ html.nexulesuite_a11y-hosts-chat[data-nls-a11y-pos="center"] .nexulesuite_chat-w
 .nexulesuite_a11y-close {
   border: none;
   background: #f1f5f9;
-  width: clamp(28px, 8vw, 32px);
-  height: clamp(28px, 8vw, 32px);
+  width: 36px;
+  height: 36px;
+  padding: 0;
   border-radius: 8px;
   cursor: pointer;
-  font-size: clamp(16px, 4vw, 18px);
+  font-size: 18px;
   line-height: 1;
   color: var(--nls-a11y-text);
   flex-shrink: 0;
+}
+
+.nexulesuite_a11y-close:hover {
+  background: #e2e8f0;
+}
+
+.nexulesuite_a11y-close:focus-visible,
+.nexulesuite_a11y-reset:focus-visible,
+.nexulesuite_a11y-row button:focus-visible {
+  outline: 2px solid var(--nls-a11y-accent);
+  outline-offset: 2px;
 }
 
 .nexulesuite_a11y-grid {
@@ -745,29 +851,58 @@ html.nexulesuite_a11y-hosts-chat[data-nls-a11y-pos="center"] .nexulesuite_chat-w
   transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
 }
 
-.nexulesuite_a11y-card:hover,
-.nexulesuite_a11y-card:focus-visible {
-  border-color: #5eead4;
+.nexulesuite_a11y-card {
+  color: var(--nls-a11y-text);
+}
+
+.nexulesuite_a11y-card:hover {
+  border-color: color-mix(in srgb, var(--nls-a11y-accent), #ffffff 45%);
   background: var(--nls-a11y-soft);
-  outline: none;
+}
+
+/* Keyboard focus is a ring, so it can be told apart from hover and from "on". */
+.nexulesuite_a11y-card:focus-visible {
+  outline: 2px solid var(--nls-a11y-accent);
+  outline-offset: 2px;
 }
 
 .nexulesuite_a11y-card.is-on {
   border-color: var(--nls-a11y-accent);
   background: var(--nls-a11y-soft);
-  box-shadow: inset 0 0 0 1px rgba(15, 118, 110, 0.25);
+  box-shadow: inset 0 0 0 1px var(--nls-a11y-accent);
 }
 
 .nexulesuite_a11y-card__icon {
-  font-size: clamp(16px, 4vw, 18px);
-  margin-bottom: clamp(4px, 1.2vw, 6px);
+  display: flex;
+  align-items: center;
+  width: 22px;
+  height: 22px;
+  margin-bottom: 6px;
+  color: var(--nls-a11y-muted);
+  font-size: 16px;
+  line-height: 1;
+}
+
+.nexulesuite_a11y-card__icon svg {
   display: block;
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.nexulesuite_a11y-card:hover .nexulesuite_a11y-card__icon,
+.nexulesuite_a11y-card.is-on .nexulesuite_a11y-card__icon {
+  color: var(--nls-a11y-accent);
 }
 
 .nexulesuite_a11y-card__label {
   display: block;
   font-size: var(--nls-a11y-label);
-  font-weight: 650;
+  font-weight: 600;
   line-height: 1.3;
   color: var(--nls-a11y-text);
   overflow-wrap: anywhere;
@@ -793,11 +928,19 @@ html.nexulesuite_a11y-hosts-chat[data-nls-a11y-pos="center"] .nexulesuite_chat-w
   border-radius: 8px;
   padding: clamp(5px, 1.5vw, 6px) clamp(6px, 2vw, 8px);
   font-size: var(--nls-a11y-btn-fs);
-  font-weight: 600;
+  font-weight: 500;
   line-height: 1.25;
+  /* Without an explicit colour a theme's `button { color: #fff }` leaves white text on white. */
+  color: var(--nls-a11y-text);
+  min-height: 32px;
   cursor: pointer;
   white-space: normal;
   overflow-wrap: anywhere;
+}
+
+.nexulesuite_a11y-row button.is-on {
+  color: var(--nls-a11y-accent);
+  font-weight: 600;
 }
 
 .nexulesuite_a11y-row button:hover,
@@ -818,11 +961,18 @@ html.nexulesuite_a11y-hosts-chat[data-nls-a11y-pos="center"] .nexulesuite_chat-w
   border: none;
   border-radius: clamp(8px, 2.2vw, 10px);
   padding: clamp(10px, 2.5vw, 11px) clamp(10px, 2.5vw, 12px);
-  background: #0f172a;
-  color: #fff;
-  font-weight: 700;
-  font-size: clamp(12px, 3.2vw, 13px);
+  /* Reset is the rare action in this panel; an outline keeps it from outweighing the options above it. */
+  border: 1px solid var(--nls-a11y-border);
+  background: #fff;
+  color: var(--nls-a11y-text);
+  font-weight: 600;
+  font-size: 13px;
+  min-height: 40px;
   cursor: pointer;
+}
+
+.nexulesuite_a11y-reset:hover {
+  background: #f1f5f9;
 }
 
 .nexulesuite_a11y-lang {
