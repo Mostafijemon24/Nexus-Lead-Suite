@@ -10,12 +10,13 @@
 
 # Nexus Lead Suite
 
-A WordPress plugin for lead capture: forms, popups, floating action buttons, e-mail notifications and an AI chatbot
+A WordPress plugin for lead capture: forms, popups, floating action buttons, email notifications and an AI chatbot
 that answers from your own content, with one activity log across all of them.
 
-The admin is a React single-page app shipped as a compiled bundle. The public side is plain JavaScript and CSS. No
-third-party service is contacted until you enable a feature and enter your own credentials for it; the full list of
-services and the data each one receives is in [`readme.txt`](readme.txt) under *External services*.
+The admin is a React single-page app shipped as a compiled bundle. The public side is plain JavaScript and CSS.
+
+No third-party service is contacted until you enable a feature and enter your own credentials for it.
+[`readme.txt`](readme.txt) lists every service and the data it receives under *External services*.
 
 <p align="center">
   <img src="docs/screenshots/form-builder-editor.png" alt="Form Builder: canvas, field settings and conditional logic" width="100%">
@@ -30,9 +31,9 @@ The admin lives under the **Nexus** menu. Each screen has a footer with Discard 
 you save.
 
 **Forms**
-- Single and multi-step forms built from 24 field and layout types: name, e-mail, text, textarea, dropdown, radio,
-  checkbox, phone, address, date, time, password, website, number, file upload, terms and conditions, 1 to 4 column
-  layouts, page break, reCAPTCHA and Turnstile.
+- Single and multi-step forms built from 24 field and layout types: name, email, text, textarea, dropdown, radio,
+  checkbox, phone, address, date, time, date and time, password, website, number, file upload, terms and conditions,
+  1 to 4 column layouts, page break, reCAPTCHA and Turnstile.
 - Conditional logic, confirmation messages or redirects, per-form notifications, appearance settings, import and
   export, starter templates, and a preview that renders the form as visitors see it.
 - `[nexulesuite_form id="form-1"]` renders a form anywhere shortcodes work.
@@ -45,8 +46,8 @@ you save.
   must not.
 
 **Smart Buttons**
-- Groups of floating buttons (call, e-mail, open popup, link, notify) with their own display conditions, ordering
-  and colours.
+- Groups of floating buttons (call, email, open popup, link, notify) with their own display conditions, ordering
+  and colors.
 
 **Email**
 - HTML notification templates with merge tags (`{formName}`, `{btnName}`, `{dateTime}`, `{ipAddress}`, `{pageUrl}`
@@ -66,9 +67,9 @@ you save.
 
 **Analytics**
 - Activity log of form submissions, tracked clicks, popup triggers and mail status, with filters, PDF export and
-  e-mailed reports.
+  emailed reports.
 - Chatbot reports with transcripts, intent and sentiment.
-- Client report links: tokenised URLs under `/report-access/` that show only the sections you allow and can expire
+- Client report links: tokenized URLs under `/report-access/` that show only the sections you allow and can expire
   after a set number of days.
 - A visual editor for inspecting tracked elements on the live site and adjusting their button classes (`popup:`,
   `mail:`, `notify:`).
@@ -100,8 +101,8 @@ you save.
 ## Install
 
 Download a zip from [Releases](https://github.com/Mostafijemon24/Nexus-Lead-Suite/releases) and upload it under
-**Plugins → Add New → Upload Plugin**, or clone into the plugins directory. The compiled admin bundle is committed, so
-there is no build step.
+**Plugins → Add New → Upload Plugin**, or clone into the plugins directory. The compiled admin bundle is committed,
+so there is no build step.
 
 ```bash
 cd wp-content/plugins
@@ -113,12 +114,12 @@ wp plugin activate nexus-lead-suite
 ```
 
 Activation creates four tables (`wp_nexulesuite_interactions`, `wp_nexulesuite_submissions`,
-`wp_nexulesuite_chat_logs`, `wp_nexulesuite_ai_vectors`) and schedules two daily clean-up events. Schema upgrades run
+`wp_nexulesuite_chat_logs`, `wp_nexulesuite_ai_vectors`) and schedules two daily cleanup events. Schema upgrades run
 on the next admin page load after an update.
 
 ## Getting started
 
-1. **Forms → Templates:** pick a template, for example *Contact Form*. It opens in the builder as a new form.
+1. **Forms → Templates:** create a form from a template, for example *Contact Form*.
 2. Copy the form's shortcode into a page.
 3. Submit the form on the site. The entry appears under **Forms → Submissions** and in **Analytics**.
 4. **Settings → SMTP / Email:** choose a mailer and use **Send Test Email**.
@@ -131,7 +132,7 @@ Settings are stored in WordPress options prefixed `nexulesuite_`.
 
 | Settings tab | Contents |
 | --- | --- |
-| General & Navigation | Footer navigation, events e-mail template, client report access, report logo, global font |
+| General & Navigation | Footer navigation, events email template, client report access, report logo, global font |
 | Auto PopUp Logic | Which popup opens automatically, its triggers, and excluded pages |
 | AI Chatbot | Provider or server connection, models, knowledge-base training, FAQ, quick-action buttons, Auto-Setup |
 | SMTP / Email | Mailer, From name and address, test send |
@@ -206,8 +207,8 @@ ollama pull qwen3:8b
 ollama pull nomic-embed-text
 ```
 
-In **Settings → AI Chatbot**, choose the self-hosted server, enter the Server URL and API key, then **Test Connection**
-and **Train Now**.
+In **Settings → AI Chatbot**, choose the self-hosted server, enter the Server URL and API key, then
+**Test Connection** and **Train Now**.
 </details>
 
 <details>
@@ -287,8 +288,8 @@ The plugin runs wherever WordPress 6.2 and PHP 7.4 run. A few settings matter fo
 | `max_execution_time` (and `fastcgi_read_timeout` on Nginx) | Knowledge-base training on large sites; slow provider responses |
 | `memory_limit` | PDF report generation |
 
-**Scheduled clean-up.** The two daily events run on WP-Cron, which only fires on page views. On a low-traffic site,
-drive it from system cron instead:
+**Scheduled cleanup.** The two daily events run on WP-Cron, which only fires on page views. On a low-traffic site,
+turn that off and run due events from the crontab of the user that owns the WordPress files:
 
 ```bash
 wp config set DISABLE_WP_CRON true --raw
@@ -313,7 +314,7 @@ Namespace `/wp-json/nexulesuite_/v1/`. Admin routes require `manage_options`; th
 | Forms | `GET/POST /forms`, `GET/POST /forms/global-appearance`, `GET /form-submissions`, `POST /form-submissions/delete`, `POST /render-shortcode` |
 | Captcha | `GET/POST /captcha/recaptcha`, `GET/POST /captcha/turnstile` |
 | Popups and buttons | `GET/POST /popups`, `GET/POST /menu-items`, `GET /menu-items/condition-meta`, `GET /menu-items/content-search` |
-| E-mail | `GET/POST /emails/templates`, `GET/POST /smtp/settings`, `POST /smtp/test`, `POST /smtp/oauth/start`, `POST /smtp/oauth/disconnect` |
+| Email | `GET/POST /emails/templates`, `GET/POST /smtp/settings`, `POST /smtp/test`, `POST /smtp/oauth/start`, `POST /smtp/oauth/disconnect` |
 | Settings | `GET/POST /settings/general`, `GET/POST /settings/accessibility-language`, `POST /settings/upload-chat-image`, `POST /settings/upload-report-logo`, `POST /settings/generate-client-access-link`, `GET/POST /settings/client-links`, `DELETE /settings/client-links/{id}`, `GET /settings/full-export`, `POST /settings/full-import` |
 | Reports | `GET /reports/activities/list`, `POST /reports/activities/pdf`, `POST /reports/activities/email`, `POST /reports/combined/pdf`, `POST /reports/activities/clear` |
 | Visual editor | `POST /visual-editor/toggle`, `POST /visual-editor/update` |
@@ -321,7 +322,7 @@ Namespace `/wp-json/nexulesuite_/v1/`. Admin routes require `manage_options`; th
 | Public | `POST /ai/chat`, `POST /ai/lead`, `POST /track/events` |
 
 The three public routes take no login. Each checks its own nonce and is rate-limited per IP address. The report list,
-PDF and e-mail routes also accept a valid client report token, which is how the `/report-access/` page reads its data.
+PDF and email routes also accept a valid client report token, which is how the `/report-access/` page reads its data.
 
 Front-end forms submit through `admin-ajax.php` with the action `nexulesuite_submit_form`. Click notifications use
 `nexulesuite_trigger_notify`.
@@ -382,7 +383,7 @@ define( 'nexulesuite_VITE_DEV', true );
 | --- | --- |
 | Admin pages are blank | Something is blocking `/wp-json/`. While logged in, `/wp-json/nexulesuite_/v1/settings/general` should return JSON. Permalinks must not be *Plain*. |
 | OAuth fails on return from Google or Microsoft | The redirect URI registered with the provider must match the *Authorized Redirect URI* on the SMTP tab exactly, including the query string. |
-| OAuth connects but the test e-mail cannot authenticate | Gmail: the Gmail API must be enabled, and the account must be a test user unless the app is published. Microsoft: Authenticated SMTP must be enabled for the mailbox. |
+| OAuth connects but the test email cannot authenticate | Gmail: the Gmail API must be enabled, and the account must be a test user unless the app is published. Microsoft: Authenticated SMTP must be enabled for the mailbox. |
 | Cannot connect to the SMTP host | Many hosts block port 465. Use 587 with TLS. |
 | AI test connection fails | Check the key, the model name, and that the server can make outbound HTTPS requests. For a self-hosted server, `GET /health` on the Server URL must respond. |
 | Training stops early | Raise `max_execution_time` and `memory_limit`, then train again. |
