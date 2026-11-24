@@ -1913,10 +1913,37 @@
 }
 
 /* Shared Form Preview modal (common.js). The inner card is the form's own preview. */
+/* Wide enough that a theme's side padding still leaves the form its full content width. */
 #nexulesuite_admin-root .nls-modal__panel.nls-form-preview {
-	max-width: 768px;
+	max-width: 832px;
 }
 
 #nexulesuite_admin-root .nls-form-preview__body {
 	background: var(--nls-canvas);
+}
+
+/* The frame holds the form as the site renders it, on the site's own background. */
+#nexulesuite_admin-root .nls-form-preview__frame {
+	display: block;
+	width: 100%;
+	min-height: 200px;
+	border: 1px solid var(--nls-border);
+	border-radius: var(--nls-radius-card);
+	background: #fff;
+}
+
+#nexulesuite_admin-root .nls-form-preview__status {
+	margin: 0;
+	padding: var(--nls-space-8) 0;
+	text-align: center;
+	font-size: 14px;
+	color: var(--nls-muted);
+}
+
+#nexulesuite_admin-root .nls-form-preview__note {
+	margin: 0;
+	padding: var(--nls-space-3) var(--nls-space-6);
+	border-bottom: 1px solid var(--nls-border);
+	font-size: 14px;
+	color: var(--nls-muted);
 }

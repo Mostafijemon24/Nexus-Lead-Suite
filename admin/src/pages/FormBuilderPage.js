@@ -3988,7 +3988,11 @@ function FormCard({
                   }),
                   e.jsx("button", {
                     type: "button",
-                    onClick: () => u(a.id),
+                    onClick: () => {
+                      /* Every other delete in the admin asks first; this one removed the form on a single click. */
+                      if (window.confirm(`Delete the form "${a.name || "Untitled Form"}"? It is removed for good when you save.`))
+                        u(a.id);
+                    },
                     className: "nls-icon-btn nls-icon-btn--danger",
                     title: "Delete",
                     "aria-label": "Delete",
@@ -6887,7 +6891,11 @@ function FormCard({
                   }),
                   e.jsx("button", {
                     type: "button",
-                    onClick: () => u(a.id),
+                    onClick: () => {
+                      /* Every other delete in the admin asks first; this one removed the form on a single click. */
+                      if (window.confirm(`Delete the form "${a.name || "Untitled Form"}"? It is removed for good when you save.`))
+                        u(a.id);
+                    },
                     className: "nls-icon-btn nls-icon-btn--danger",
                     title: "Delete",
                     "aria-label": "Delete",

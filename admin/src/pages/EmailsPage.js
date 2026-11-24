@@ -504,7 +504,10 @@ export function EmailsPage() {
                               }),
                               e.jsx("button", {
                                 type: "button",
-                                onClick: () => C(O.id),
+                                onClick: () => {
+                                  if (window.confirm(`Delete the email template "${O.name || "Untitled Template"}"? It is removed for good when you save.`))
+                                    C(O.id);
+                                },
                                 className: "nls-icon-btn nls-icon-btn--sm nls-icon-btn--danger",
                                 "aria-label": "Delete",
                                 children: e.jsx(yt, { size: 14 }),
