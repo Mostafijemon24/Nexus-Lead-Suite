@@ -180,7 +180,7 @@ Deleting the plugin keeps its data unless the option `nexulesuite_erase_on_unins
 2. In **Settings → AI Chatbot**, choose the provider and paste the key. Keys are encrypted before they are stored and
    are not sent back to the browser.
 3. Choose a chat model and an embedding model. Anthropic, Groq, DeepSeek, Together AI and xAI have no embedding
-   model in the plugin's catalogue, so pair them with another provider for embeddings; Voyage AI is offered for
+   model in the plugin's catalog, so pair them with another provider for embeddings; Voyage AI is offered for
    embeddings only.
 4. **Test Connection**, then **Train Now** to index your published content into `wp_nexulesuite_ai_vectors`. The index
    is not updated when content changes, so train again after publishing or editing. **Clear Memory** empties the
@@ -330,7 +330,7 @@ Front-end forms submit through `admin-ajax.php` with the action `nexulesuite_sub
 nexus-lead-suite.php     bootstrap and constants
 core/                    activation, data stores, mailer, SMTP OAuth, PDF writer, backup export/import
 api/class-rest-api.php   REST routes
-ai/                      provider catalogue and LLM client, prompts, file and PDF text extraction
+ai/                      provider catalog and LLM client, prompts, file and PDF text extraction
 public/                  shortcodes, forms runtime, popup bridge, tracker, visual editor, dock, client report page
 admin/                   admin page loader (PHP) and the React source (admin/src)
 assets/admin/            compiled admin bundle
