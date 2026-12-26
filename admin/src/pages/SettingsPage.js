@@ -40,8 +40,13 @@ import {
   ErrorModal,
   ICON_OPTIONS,
   ModalShell,
+  confirmDialog,
   PageFrame,
   StickyFooter,
+  loadErrorText,
+  releaseLeaveGuard,
+  useLeaveGuard,
+  useUnsaved,
   SuccessModal,
   getAdminConfig,
   jn,
@@ -50,6 +55,7 @@ import {
   settingsFetch,
   useGoogleFontLink,
   wpFetch,
+  revFetch,
 } from "../shared/common.js";
 
 function Tooltip({ text: a, label: o = "More information" }) {
@@ -383,6 +389,29 @@ function QuickActionRow({ value: a, index: o, onChange: i, onRemove: d }) {
     ],
   });
 }
+/* The FAQ and Live Chat panels save on their own, and what was typed goes away with the panel. */
+let nlsPanelDirty = !1;
+function usePanelGuard(dirty) {
+  useLeaveGuard(dirty);
+  b.useEffect(() => {
+    nlsPanelDirty = dirty;
+    return () => {
+      nlsPanelDirty = !1;
+    };
+  }, [dirty]);
+}
+async function leavePanel(go) {
+  if (
+    nlsPanelDirty &&
+    !(await confirmDialog({
+      title: "Leave without saving?",
+      message: "Your changes in this section are not saved yet. They are lost if you leave now.",
+      confirmLabel: "Leave section",
+    }))
+  )
+    return;
+  go();
+}
 function AiFaqPage() {
   const { restUrl: a, nonce: o } = getAdminConfig(),
     [i, d] = b.useState(!0),
@@ -401,20 +430,37 @@ function AiFaqPage() {
     [O, te] = b.useState(!1),
     [pe, me] = b.useState(""),
     [B, ee] = b.useState(""),
-    [_, X] = b.useState("");
+    [_, X] = b.useState(""),
+    [nlsLoadErr, nlsSetLoadErr] = b.useState(""),
+    [nlsStored, nlsSetStored] = b.useState(null);
+  const nlsForm = {
+    enabled: f,
+    logChats: y,
+    items: M,
+    actions: F,
+    disclaimer: z,
+    triggerLabel: w,
+    leadEnabled: H,
+    leadOffer: I,
+    leadRecipient: J,
+    wooCards: le,
+    extraUrls: pe,
+    contactShortcode: B,
+    examples: _,
+  };
+  usePanelGuard(useUnsaved(nlsForm, i, nlsStored));
   b.useEffect(() => {
     (async () => {
       try {
         const xe = await (
-          await fetch(`${a}${jn}/ai/faq`, {
+          await revFetch(`${a}${jn}/ai/faq`, {
             headers: {
               "X-WP-Nonce": o,
             },
           })
         ).json();
-        xe &&
-          xe.success &&
-          (S(!!xe.data.enabled),
+        if (!xe || !xe.success || !xe.data) throw new Error((xe && xe.message) || "");
+        (S(!!xe.data.enabled),
           P(!!xe.data.logChats),
           T(
             (xe.data.items || []).map((ve) => ({
@@ -440,7 +486,8 @@ function AiFaqPage() {
           me(xe.data.extraUrls || ""),
           ee(xe.data.contactShortcode || ""),
           X(xe.data.examples || ""));
-      } catch {
+      } catch (xe) {
+        nlsSetLoadErr(loadErrorText(xe instanceof SyntaxError ? null : xe, "FAQ and button settings"));
       } finally {
         d(!1);
       }
@@ -480,29 +527,19 @@ function AiFaqPage() {
       (p(!0), x(!1));
       try {
         const xe = await (
-          await fetch(`${a}${jn}/ai/faq`, {
+          await revFetch(`${a}${jn}/ai/faq`, {
             method: "POST",
             headers: {
               "Content-Type": "application/json",
               "X-WP-Nonce": o,
             },
-            body: JSON.stringify({
-              enabled: f,
-              logChats: y,
-              items: M,
-              actions: F,
-              disclaimer: z,
-              triggerLabel: w,
-              leadEnabled: H,
-              leadOffer: I,
-              leadRecipient: J,
-              wooCards: le,
-              extraUrls: pe,
-              contactShortcode: B,
-              examples: _,
-            }),
+            body: JSON.stringify(nlsForm),
           })
         ).json();
+        if (xe && xe.success && B.trim() && (xe.data.contactShortcode || "").trim() !== B.trim().replace(/\s+/g, " "))
+          alert(
+            "Everything was saved, but the contact form box takes a shortcode only. HTML and anything over 500 characters was removed from it — please check the box.",
+          );
         xe && xe.success
           ? (T(
               (xe.data.items || []).map((ve) => ({
@@ -524,6 +561,23 @@ function AiFaqPage() {
             typeof xe.data.extraUrls == "string" && me(xe.data.extraUrls),
             typeof xe.data.contactShortcode == "string" && ee(xe.data.contactShortcode),
             xe.data.wooCards != null && ie(xe.data.wooCards !== !1),
+            nlsSetStored({
+              value: {
+                ...nlsForm,
+                items: (xe.data.items || []).map((ve) => ({ ...ve, icon: ve.icon || "", followups: ve.followups || [] })),
+                actions: (xe.data.actions || []).map((ve) => ({
+                  label: ve.label || "",
+                  icon: ve.icon || "",
+                  url: ve.url || "",
+                })),
+                ...Object.fromEntries(
+                  ["disclaimer", "triggerLabel", "examples", "extraUrls", "contactShortcode"]
+                    .filter((k) => typeof xe.data[k] == "string")
+                    .map((k) => [k, xe.data[k]]),
+                ),
+                ...(xe.data.wooCards != null ? { wooCards: xe.data.wooCards !== !1 } : {}),
+              },
+            }),
             x(!0),
             setTimeout(() => x(!1), 2500))
           : alert(
@@ -549,6 +603,9 @@ function AiFaqPage() {
     : e.jsxs("div", {
         className: "nls-stack",
         children: [
+          nlsLoadErr
+            ? e.jsx("div", { className: "nls-notice nls-notice--danger", role: "alert", children: nlsLoadErr })
+            : null,
           e.jsxs("div", {
             className: "nls-grid-2",
             children: [
@@ -989,7 +1046,7 @@ https://maps.google.com/…`,
                 e.jsxs("button", {
                   type: "button",
                   onClick: he,
-                  disabled: u,
+                  disabled: u || !!nlsLoadErr,
                   className: "nls-btn nls-btn--primary",
                   children: [
                     e.jsx(bn, {
@@ -1046,7 +1103,7 @@ function AiAutoSetupPage() {
         (p(!0), S(""));
         try {
           const C = await (
-            await fetch(`${a}${jn}/ai/autogen/apply`, {
+            await revFetch(`${a}${jn}/ai/autogen/apply`, {
               method: "POST",
               headers: {
                 "Content-Type": "application/json",
@@ -1502,6 +1559,7 @@ const GLOBAL_FONT_LIST = [
     activityButtonClasses: "",
     excludePosts: [],
     excludePages: [],
+    eraseOnUninstall: !1,
     enableLivechat: !1,
     chatButtonImage: "",
     chatTitle: "Customer Support",
@@ -1515,17 +1573,17 @@ const GLOBAL_FONT_LIST = [
     chatButtonThirdLink: "",
     chatAlign: "right",
     chatPadding: "12",
-    chatBorderRadius: "12",
-    primaryBtnBg: "#2563eb",
+    chatBorderRadius: "8",
+    primaryBtnBg: "#3b3fd8",
     primaryBtnText: "#ffffff",
     chatBlinkDotColor: "#ffffff",
     chatHoverEffect: "lift",
     reportLogo: "",
     reportLogoPdfMax: 400,
-    formFieldFontSize: 14,
+    formFieldFontSize: 16,
     formLabelFontSize: 13,
-    formPlaceholderFontSize: 14,
-    formFieldGap: 16,
+    formPlaceholderFontSize: 16,
+    formFieldGap: 18,
     autoPopupFormIds: [],
     aiEnabled: !1,
     aiConnMode: "direct",
@@ -1800,6 +1858,50 @@ export function SettingsPage() {
         open: !1,
         text: "",
       });
+  // What the server holds: `{ j, Xe }` for the general settings, the SMTP form on its own. null = not loaded.
+  const [nlsBackup, nlsSetBackup] = b.useState("");
+  const [nlsGenBase, nlsSetGenBase] = b.useState(null),
+    [nlsSmtpBase, nlsSetSmtpBase] = b.useState(null),
+    [nlsLoadErr, nlsSetLoadErr] = b.useState({ general: "", smtp: "" }),
+    nlsGenRef = b.useRef(null),
+    nlsKeepGen = (g) => ((nlsGenRef.current = g), nlsSetGenBase(g)),
+    nlsGenKey = (g, G) => JSON.stringify([g, G.map((re) => re.formId)]),
+    nlsSame = (g, G) => JSON.stringify(g) === JSON.stringify(G),
+    // Values stored from another panel: take them over without touching what is being edited here.
+    nlsTakeStored = (g) => {
+      const G = nlsGenRef.current;
+      if (!G) return;
+      (le((re) => {
+        const be = { ...re };
+        for (const je in g) nlsSame(re[je], G.j[je]) && (be[je] = g[je]);
+        return be;
+      }),
+        nlsKeepGen({ ...G, j: { ...G.j, ...g } }));
+    },
+    nlsTakeSmtp = (g) => {
+      const G = g.settings || {},
+        re = {
+          ...Nf,
+          ...G,
+          port: G.port != null ? String(G.port) : Nf.port,
+          password: "",
+          oauth_client_secret: "",
+        };
+      (xs(re),
+        nlsSetSmtpBase(re),
+        Sn(!!g.hasPassword),
+        Oe({
+          connected: !!g.connected,
+          oauth_email: g.oauth_email || "",
+          hasClientSecret: !!g.hasClientSecret,
+          redirect_uri: g.redirect_uri || "",
+          authorize_urls: g.authorize_urls || {},
+          disconnect_url: g.disconnect_url || "",
+        }));
+    };
+  const nlsGenDirty = !ie && !!nlsGenBase && nlsGenKey(j, Xe) !== nlsGenKey(nlsGenBase.j, nlsGenBase.Xe),
+    nlsSmtpDirty = !ie && !!nlsSmtpBase && !nlsSame(De, nlsSmtpBase);
+  useLeaveGuard(nlsGenDirty || nlsSmtpDirty);
   (b.useEffect(() => {
     if (!j.globalFont) return;
     const g = GLOBAL_FONT_LIST.find((G) => G.family === j.globalFont);
@@ -1828,16 +1930,19 @@ export function SettingsPage() {
               method: "GET",
             }),
           ]);
-          if (Ie.status === "fulfilled" && Ie.value.res.ok && (g = Ie.value.json) != null && g.success) {
-            const Ye = ((re = (G = Ie.value.json) == null ? void 0 : G.data) == null ? void 0 : re.settings) || {};
-            (le((Je) => ({
-              ...Je,
-              ...Ye,
-              ...Ki(Ye),
-            })),
-              sl(Wi(Ye)),
-              St(ru(Ye)));
-          }
+          const nlsWhy = (Ye) =>
+            Ye.status === "fulfilled" ? { message: (Ye.value.json && Ye.value.json.message) || "" } : Ye.reason;
+          if (
+            Ie.status === "fulfilled" &&
+            Ie.value.res.ok &&
+            (g = Ie.value.json) != null &&
+            g.success &&
+            (re = (G = g.data) == null ? void 0 : G.settings) != null
+          ) {
+            const Ye = { ...SETTINGS_DEFAULTS, ...re, ...Ki(re) },
+              Je = ru(re);
+            (le(Ye), sl(Wi(re)), St(Je), nlsKeepGen({ j: Ye, Xe: Je }));
+          } else nlsSetLoadErr((Ye) => ({ ...Ye, general: loadErrorText(nlsWhy(Ie), "settings") }));
           if (
             (Yt.status === "fulfilled" &&
               Yt.value.res.ok &&
@@ -1863,26 +1968,9 @@ export function SettingsPage() {
               })),
             );
           }
-          if (Mn.status === "fulfilled" && Mn.value.res.ok && (mt = Mn.value.json) != null && mt.success) {
-            const Ye = ((ot = Mn.value.json) == null ? void 0 : ot.data) || {},
-              Je = Ye.settings || {};
-            (xs((zn) => ({
-              ...zn,
-              ...Je,
-              port: Je.port != null ? String(Je.port) : zn.port,
-              password: "",
-              oauth_client_secret: "",
-            })),
-              Sn(!!Ye.hasPassword),
-              Oe({
-                connected: !!Ye.connected,
-                oauth_email: Ye.oauth_email || "",
-                hasClientSecret: !!Ye.hasClientSecret,
-                redirect_uri: Ye.redirect_uri || "",
-                authorize_urls: Ye.authorize_urls || {},
-                disconnect_url: Ye.disconnect_url || "",
-              }));
-          }
+          if (Mn.status === "fulfilled" && Mn.value.res.ok && (mt = Mn.value.json) != null && mt.success && mt.data)
+            nlsTakeSmtp(mt.data);
+          else nlsSetLoadErr((Ye) => ({ ...Ye, smtp: loadErrorText(nlsWhy(Mn), "SMTP settings") }));
           const ro = He.status === "fulfilled" && Array.isArray(He.value) ? He.value : [],
             Ln = ra.status === "fulfilled" && Array.isArray(ra.value) ? ra.value : [];
           (ue(
@@ -1924,16 +2012,12 @@ export function SettingsPage() {
   b.useEffect(() => {
     const g = (G) => {
       const re = (G && G.detail) || {};
-      le((be) => {
-        const je = {
-          ...be,
-        };
-        if (typeof re.systemPrompt == "string") je.aiSystemPrompt = re.systemPrompt;
-        if (Array.isArray(re.items)) je.aiFaqFlows = re.items;
-        if (Array.isArray(re.actions)) je.aiActions = re.actions;
-        if (re.faqEnabled != null) je.aiFaqEnabled = !!re.faqEnabled;
-        return je;
-      });
+      const je = { ...(re.general || {}) };
+      if (typeof re.systemPrompt == "string") je.aiSystemPrompt = re.systemPrompt;
+      if (Array.isArray(re.items)) je.aiFaqFlows = re.items;
+      if (Array.isArray(re.actions)) je.aiActions = re.actions;
+      if (re.faqEnabled != null) je.aiFaqEnabled = !!re.faqEnabled;
+      nlsTakeStored(je);
     };
     window.addEventListener("nexulesuite-ai-config-applied", g);
     return () => window.removeEventListener("nexulesuite-ai-config-applied", g);
@@ -1958,26 +2042,7 @@ export function SettingsPage() {
         const { res: nlsSmtpRes, json: nlsSmtpJson } = await settingsFetch("/smtp/settings", {
           method: "GET",
         });
-        if (nlsSmtpRes.ok && nlsSmtpJson != null && nlsSmtpJson.success) {
-          const Ye = nlsSmtpJson.data || {},
-            Je = Ye.settings || {};
-          (xs((zn) => ({
-            ...zn,
-            ...Je,
-            port: Je.port != null ? String(Je.port) : zn.port,
-            password: "",
-            oauth_client_secret: "",
-          })),
-            Sn(!!Ye.hasPassword),
-            Oe({
-              connected: !!Ye.connected,
-              oauth_email: Ye.oauth_email || "",
-              hasClientSecret: !!Ye.hasClientSecret,
-              redirect_uri: Ye.redirect_uri || "",
-              authorize_urls: Ye.authorize_urls || {},
-              disconnect_url: Ye.disconnect_url || "",
-            }));
-        }
+        if (nlsSmtpRes.ok && nlsSmtpJson != null && nlsSmtpJson.success && nlsSmtpJson.data) nlsTakeSmtp(nlsSmtpJson.data);
       } catch (nlsSmtpErr) {}
       if (G === "connected" || G === "disconnected") _(!0);
       else if (G === "error") {
@@ -2053,11 +2118,13 @@ export function SettingsPage() {
             authorize_urls: je.authorize_urls || Pe.authorize_urls,
             disconnect_url: je.disconnect_url || Pe.disconnect_url,
           }),
+            // Only what was sent is saved; anything typed since then stays and stays unsaved.
             xs((Ae) => ({
               ...Ae,
-              password: "",
-              oauth_client_secret: "",
+              password: Ae.password === De.password ? "" : Ae.password,
+              oauth_client_secret: Ae.oauth_client_secret === De.oauth_client_secret ? "" : Ae.oauth_client_secret,
             })),
+            nlsSetSmtpBase({ ...De, password: "", oauth_client_secret: "" }),
             _(!0));
         } catch (g) {
           pt("error", (g == null ? void 0 : g.message) || "Could not save SMTP settings.");
@@ -2281,19 +2348,32 @@ export function SettingsPage() {
           if (!re.ok || !(be != null && be.success))
             throw new Error((be == null ? void 0 : be.message) || "Save failed.");
           const je = (g = be == null ? void 0 : be.data) == null ? void 0 : g.settings;
-          (je &&
-            typeof je == "object" &&
-            (le((Ae) => ({
-              ...Ae,
+          if (!je || typeof je != "object") throw new Error("Save failed. Reload the page and try again.");
+          const nlsStored = {
+              ...j,
               ...je,
               ...Ki(je),
               aiApiKey: "",
               aiLlmApiKey: "",
               aiEmbedApiKey: "",
-            })),
+            },
+            nlsRows = ru(je);
+          // Edits made while the save was running stay on screen, still unsaved.
+          (le((Ae) => {
+            const Ue = { ...nlsStored };
+            for (const Be in Ae) Ae[Be] !== j[Be] && (Ue[Be] = Ae[Be]);
+            return Ue;
+          }),
             sl(Wi(je)),
-            St(ru(je))),
+            St((Ae) => (Ae === Xe ? nlsRows : Ae)),
+            nlsKeepGen({ j: nlsStored, Xe: nlsRows }),
             _(!0));
+          (j.submissionWebhookUrl || "").trim() &&
+            !je.submissionWebhookUrl &&
+            pt(
+              "error",
+              `Your settings were saved, but not the webhook address "${j.submissionWebhookUrl.trim()}": it has to be a full http:// or https:// address.`,
+            );
         } catch (G) {
           pt("error", (G == null ? void 0 : G.message) || "Save failed.");
         } finally {
@@ -2302,11 +2382,8 @@ export function SettingsPage() {
       }
     },
     cr = () => {
-      const g =
-        typeof structuredClone == "function"
-          ? structuredClone(SETTINGS_DEFAULTS)
-          : JSON.parse(JSON.stringify(SETTINGS_DEFAULTS));
-      (le(g), St([]), h(""), f(!1));
+      const g = nlsGenRef.current;
+      g && (le(g.j), St(g.Xe), h(""), f(!1));
     },
     cl = async (g) => {
       var be, je, Ae, Ue, Be;
@@ -2468,7 +2545,13 @@ export function SettingsPage() {
       }
     },
     ao = async (g) => {
-      if (window.confirm("Revoke this link? Anyone holding it loses access immediately."))
+      if (
+        await confirmDialog({
+          title: "Revoke this link?",
+          message: "Anyone holding it loses access immediately.",
+          confirmLabel: "Revoke",
+        })
+      )
         try {
           const { res: G, json: re } = await settingsFetch(`/settings/client-links/${g}`, {
             method: "DELETE",
@@ -2570,11 +2653,11 @@ export function SettingsPage() {
     dr = GLOBAL_FONT_LIST.filter((g) => !C || g.family.toLowerCase().includes(C.toLowerCase()));
   GLOBAL_FONT_LIST.find((g) => g.family === j.globalFont);
   const pl = {
-      general: "#64748b",
-      popup: "#8b5cf6",
-      ai: "#6366f1",
-      smtp: "#f43f5e",
-      backup: "#10b981",
+      general: "#3b3fd8",
+      popup: "#3b3fd8",
+      ai: "#3b3fd8",
+      smtp: "#3b3fd8",
+      backup: "#3b3fd8",
     },
     hl = [
       {
@@ -2613,11 +2696,12 @@ export function SettingsPage() {
       ["general", "popup", "chat", "backup", "smtp"].includes(o) || (o === "ai" && d === "setup")
         ? e.jsx(StickyFooter, {
             status: a ? `v${a}` : null,
+            dirty: o === "smtp" ? nlsSmtpDirty : nlsGenDirty,
             actions:
               o === "smtp"
                 ? e.jsxs("button", {
                     type: "button",
-                    disabled: Fs,
+                    disabled: Fs || !nlsSmtpBase,
                     onClick: al,
                     className: "nls-btn nls-btn--primary",
                     children: [
@@ -2631,13 +2715,14 @@ export function SettingsPage() {
                     children: [
                       e.jsx("button", {
                         type: "button",
+                        disabled: te || !nlsGenDirty,
                         onClick: () => L(!0),
                         className: "nls-btn nls-btn--ghost",
                         children: "Discard Changes",
                       }),
                       e.jsxs("button", {
                         type: "button",
-                        disabled: te,
+                        disabled: te || !nlsGenBase,
                         onClick: ta,
                         className: "nls-btn nls-btn--primary",
                         children: [
@@ -2668,9 +2753,8 @@ export function SettingsPage() {
         onConfirm: () => {
           (L(!1), cr());
         },
-        title: "Reset settings to defaults?",
-        description:
-          "All fields on this page return to factory defaults. Your saved server settings are unchanged until you click Save Configuration.",
+        title: "Discard unsaved changes?",
+        description: "Every field on this page goes back to your last saved settings.",
       }),
       e.jsxs("div", {
         className: "nls-stack nls-set-page",
@@ -2687,7 +2771,7 @@ export function SettingsPage() {
                   type: "button",
                   role: "tab",
                   "aria-selected": G,
-                  onClick: () => i(g.id),
+                  onClick: () => leavePanel(() => i(g.id)),
                   className: "nls-tab",
                   children: [
                     e.jsx(g.icon, {
@@ -2714,6 +2798,13 @@ export function SettingsPage() {
               })
             : e.jsxs(e.Fragment, {
                 children: [
+                  nlsLoadErr[o === "smtp" ? "smtp" : "general"]
+                    ? e.jsx("div", {
+                        className: "nls-notice nls-notice--danger",
+                        role: "alert",
+                        children: nlsLoadErr[o === "smtp" ? "smtp" : "general"],
+                      })
+                    : null,
                   o === "general" &&
                     e.jsxs("div", {
                       className: "nls-stack",
@@ -3418,7 +3509,7 @@ export function SettingsPage() {
                                           e.jsx("div", {
                                             className: "nls-set-font-preview__fake",
                                             style: {
-                                              fontSize: `${Math.max(10, Math.min(24, parseInt(j.formFieldFontSize, 10) || 14))}px`,
+                                              fontSize: `${Math.max(10, Math.min(24, parseInt(j.formFieldFontSize, 10) || 16))}px`,
                                             },
                                             children: "Type your name here...",
                                           }),
@@ -3969,7 +4060,7 @@ export function SettingsPage() {
                               "button",
                               {
                                 type: "button",
-                                onClick: () => {
+                                onClick: () => leavePanel(() => {
                                   u(g.id);
                                   if (g.id === "setup") {
                                     (async () => {
@@ -3979,17 +4070,13 @@ export function SettingsPage() {
                                         });
                                         if (__r.ok && __j != null && __j.success) {
                                           const __s = (__j.data || {}).settings || {};
-                                          le((__p) => ({
-                                            ...__p,
-                                            ...__s,
-                                            ...Ki(__s),
-                                          }));
+                                          nlsTakeStored({ ...__s, ...Ki(__s) });
                                           sl(Wi(__s));
                                         }
                                       } catch (__e) {}
                                     })();
                                   }
-                                },
+                                }),
                                 className: "nls-pill",
                                 "aria-pressed": d === g.id,
                                 children: g.label,
@@ -4687,7 +4774,14 @@ A: 30-day money-back guarantee on annual plans.`,
                                           }),
                                           e.jsxs("button", {
                                             type: "button",
-                                            onClick: so,
+                                            onClick: async () => {
+                                              (await confirmDialog({
+                                                title: "Clear the AI memory?",
+                                                message:
+                                                  "Everything the assistant learned from your content is removed. It answers without it until you train again.",
+                                                confirmLabel: "Clear memory",
+                                              })) && so();
+                                            },
                                             disabled: Ds || Zs,
                                             className: "nls-btn nls-btn--danger",
                                             children: [
@@ -5762,6 +5856,7 @@ A: 30-day money-back guarantee on annual plans.`,
                                           be = document.createElement("a");
                                         ((be.href = re), (be.download = nlsName), be.click(), URL.revokeObjectURL(re));
                                       };
+                                      nlsSetBackup("export");
                                       try {
                                         const { res: nlsRes, json: nlsJson } = await settingsFetch(
                                           "/settings/full-export?embed_media=1",
@@ -5781,14 +5876,18 @@ A: 30-day money-back guarantee on annual plans.`,
                                         );
                                       } catch {
                                         pt("error", "The backup could not be created. Nothing was downloaded.");
+                                      } finally {
+                                        nlsSetBackup("");
                                       }
                                     },
+                                    disabled: !!nlsBackup,
+                                    "aria-busy": nlsBackup === "export",
                                     className: "nls-btn nls-btn--secondary nls-btn--block",
                                     children: [
                                       e.jsx(Ol, {
                                         size: 16,
                                       }),
-                                      " Export backup",
+                                      nlsBackup === "export" ? " Creating the backup…" : " Export backup",
                                     ],
                                   }),
                                 }),
@@ -5823,22 +5922,27 @@ A: 30-day money-back guarantee on annual plans.`,
                                 e.jsx("div", {
                                   className: "nls-card__body",
                                   children: e.jsxs("label", {
-                                    className: "nls-btn nls-btn--secondary nls-btn--block nls-set-filebtn",
+                                    className: "nls-btn nls-btn--secondary nls-btn--block nls-set-filebtn" + (nlsBackup ? " is-busy" : ""),
+                                    "aria-busy": nlsBackup === "import",
                                     children: [
                                       e.jsx(Vl, {
                                         size: 16,
                                       }),
-                                      " Import backup",
+                                      e.jsx("span", {
+                                        role: "status",
+                                        children: nlsBackup === "import" ? " Importing… keep this page open" : " Import backup",
+                                      }),
                                       e.jsx("input", {
                                         type: "file",
                                         accept: ".json",
                                         className: "sr-only",
                                         "aria-label": "Import backup",
+                                        disabled: !!nlsBackup,
                                         onChange: (g) => {
                                           const G = g.target.files[0];
                                           if (!G) return;
                                           const re = new FileReader();
-                                          ((re.onload = (be) => {
+                                          ((re.onload = async (be) => {
                                             let je;
                                             try {
                                               je = JSON.parse(be.target.result);
@@ -5849,27 +5953,35 @@ A: 30-day money-back guarantee on annual plans.`,
                                             if (je && je.nexulesuite_export_format && je.options) {
                                               /* Full backup: the server replaces all plugin data, as the card says. */
                                               if (
-                                                !window.confirm(
-                                                  "Import this backup? It replaces every Nexus Lead Suite setting, form, popup, email template, button and stored record on this site. This cannot be undone.",
-                                                )
+                                                !(await confirmDialog({
+                                                  title: "Import this backup?",
+                                                  message:
+                                                    "It replaces every Nexus Lead Suite setting, form, popup, email template, button and stored record on this site. This cannot be undone.",
+                                                  confirmLabel: "Import",
+                                                }))
                                               )
                                                 return;
+                                              nlsSetBackup("import");
                                               settingsFetch("/settings/full-import", {
                                                 method: "POST",
                                                 body: JSON.stringify({ bundle: je }),
                                               })
                                                 .then(({ res: nlsRes, json: nlsJson }) => {
                                                   if (!nlsRes.ok || !(nlsJson && nlsJson.success)) {
+                                                    nlsSetBackup("");
                                                     pt(
                                                       "error",
-                                                      (nlsJson && nlsJson.message) || "Import failed. Nothing was changed.",
+                                                      (nlsJson && nlsJson.message) || "The import did not finish. Check your settings, then try again.",
                                                     );
                                                     return;
                                                   }
                                                   pt("success", "Backup imported. Reloading…");
-                                                  window.setTimeout(() => window.location.reload(), 1200);
+                                                  window.setTimeout(() => (releaseLeaveGuard(), window.location.reload()), 1200);
                                                 })
-                                                .catch(() => pt("error", "Import failed. Nothing was changed."));
+                                                .catch(() => {
+                                                  nlsSetBackup("");
+                                                  pt("error", "The import did not finish. Check your settings, then try again.");
+                                                });
                                               return;
                                             }
                                             if (je && je.settings) {
@@ -5917,6 +6029,12 @@ A: 30-day money-back guarantee on annual plans.`,
                             }),
                           ],
                         }),
+                        e.jsx(ToggleSwitch, {
+                          checked: !!j.eraseOnUninstall,
+                          onChange: (g) => Ee("eraseOnUninstall", g),
+                          label: "Erase all data when the plugin is deleted",
+                          hint: "Off: forms, submissions, analytics and settings stay in the database if you delete the plugin. On: deleting it on the Plugins screen removes them for good. Deactivating never removes anything.",
+                        }),
                       ],
                     }),
                 ],
@@ -5931,7 +6049,7 @@ function nlsAiLiveChatPage() {
       enableLivechat: !1,
       liveChatInDock: !0,
       liveChatButtonImage: "",
-      liveChatButtonBg: "#2563eb",
+      liveChatButtonBg: "#3b3fd8",
       liveChatButtonText: "#ffffff",
       liveChatButtonIconSize: 22,
       accessibilityEnabled: !1,
@@ -5946,7 +6064,9 @@ function nlsAiLiveChatPage() {
     }),
     [h, x] = b.useState(!1),
     [nlsChatImgUploading, nlsSetChatImgUploading] = b.useState(!1),
-    [nlsEmbedCopied, nlsSetEmbedCopied] = b.useState("");
+    [nlsEmbedCopied, nlsSetEmbedCopied] = b.useState(""),
+    [nlsStored, nlsSetStored] = b.useState(null);
+  usePanelGuard(useUnsaved(a, u.loading, nlsStored));
   const nlsChatImgRef = b.useRef(null);
   const nlsChatShortcode = "[nexulesuite_chat]";
   const nlsChatIframe = (() => {
@@ -6047,14 +6167,14 @@ function nlsAiLiveChatPage() {
           }),
           settingsFetch("/settings/general", {
             method: "GET",
+            nlsPart: !0,
           }),
         ]);
-        if (!f.ok) throw new Error((S && S.message) || "Failed to load");
-        const nlsDock = S.settings || {};
-        const nlsGen =
-          nlsGenRes && nlsGenRes.ok && nlsGenJson && nlsGenJson.success && nlsGenJson.data && nlsGenJson.data.settings
-            ? nlsGenJson.data.settings
-            : {};
+        if (!f.ok || !S || !S.settings) throw new Error((S && S.message) || "");
+        const nlsDock = S.settings;
+        if (!nlsGenRes.ok || !nlsGenJson || !nlsGenJson.success || !nlsGenJson.data || !nlsGenJson.data.settings)
+          throw new Error((nlsGenJson && nlsGenJson.message) || "");
+        const nlsGen = nlsGenJson.data.settings;
         o({
           ...a,
           ...nlsDock,
@@ -6065,7 +6185,8 @@ function nlsAiLiveChatPage() {
       } catch (f) {
         p((S) => ({
           ...S,
-          error: f.message || "Failed to load",
+          loadFailed: !0,
+          error: loadErrorText(f, "live chat settings"),
         }));
       } finally {
         p((f) => ({
@@ -6088,34 +6209,40 @@ function nlsAiLiveChatPage() {
     }));
     try {
       const { chatTitle: nlsT, chatBadge: nlsB, chatContent: nlsC, ...nlsDock } = a;
-      const [{ res: P, json: M }, { res: nlsGenRes, json: nlsGenJson }] = await Promise.all([
-        settingsFetch("/settings/accessibility-language", {
-          method: "POST",
-          body: JSON.stringify({
-            settings: nlsDock,
-          }),
+      /* One after the other: both requests rewrite the same stored settings. */
+      const { res: P, json: M } = await settingsFetch("/settings/accessibility-language", {
+        method: "POST",
+        body: JSON.stringify({
+          settings: nlsDock,
         }),
-        settingsFetch("/settings/general", {
-          method: "POST",
-          body: JSON.stringify({
-            settings: {
-              chatTitle: nlsT,
-              chatBadge: nlsB,
-              chatContent: nlsC,
-            },
-          }),
+      });
+      if (!P.ok || !M || !M.settings) throw new Error((M && M.message) || "Save failed. Reload the page and try again.");
+      const { res: nlsGenRes, json: nlsGenJson } = await settingsFetch("/settings/general", {
+        method: "POST",
+        nlsPart: !0,
+        body: JSON.stringify({
+          settings: {
+            chatTitle: nlsT,
+            chatBadge: nlsB,
+            chatContent: nlsC,
+          },
         }),
-      ]);
-      if (!P.ok) throw new Error((M && M.message) || "Save failed");
+      });
       if (!nlsGenRes.ok || !(nlsGenJson && nlsGenJson.success))
         throw new Error((nlsGenJson && nlsGenJson.message) || "Could not save chat header text");
       const nlsSavedGen = (nlsGenJson.data && nlsGenJson.data.settings) || {};
-      o({
-        ...(M.settings || nlsDock),
+      const nlsChat = {
         chatTitle: nlsSavedGen.chatTitle != null ? nlsSavedGen.chatTitle : nlsT,
         chatBadge: nlsSavedGen.chatBadge != null ? nlsSavedGen.chatBadge : nlsB,
         chatContent: nlsSavedGen.chatContent != null ? nlsSavedGen.chatContent : nlsC,
-      });
+      };
+      const nlsNow = { ...M.settings, ...nlsChat };
+      o((cur) => (cur === a ? nlsNow : cur));
+      nlsSetStored({ value: nlsNow });
+      // The Settings page holds these too; without this its next save would put the old ones back.
+      const nlsShared = { ...nlsChat };
+      for (const k of ["enableLivechat", "chatButtonImage"]) k in nlsSavedGen && (nlsShared[k] = nlsSavedGen[k]);
+      window.dispatchEvent(new CustomEvent("nexulesuite-ai-config-applied", { detail: { general: nlsShared } }));
       x(!0);
       window.setTimeout(() => x(!1), 2e3);
     } catch (P) {
@@ -6346,7 +6473,7 @@ function nlsAiLiveChatPage() {
                   className: "nls-ai-livechat-toolbar__color",
                   children: e.jsx(ColorField, {
                     label: "Background",
-                    value: a.liveChatButtonBg || "#2563eb",
+                    value: a.liveChatButtonBg || "#3b3fd8",
                     onChange: (M) => f("liveChatButtonBg", M),
                   }),
                 }),
@@ -6361,7 +6488,7 @@ function nlsAiLiveChatPage() {
                 e.jsx("div", {
                   className: "nls-ai-livechat-toolbar__preview",
                   children: e.jsx(nlsFabPreview, {
-                    bg: a.liveChatButtonBg || "#2563eb",
+                    bg: a.liveChatButtonBg || "#3b3fd8",
                     text: a.liveChatButtonText || "#ffffff",
                     label: "Live preview",
                     iconSrc: a.liveChatButtonImage || "",
@@ -6514,7 +6641,7 @@ function nlsAiLiveChatPage() {
         children: [
           e.jsx("button", {
             type: "button",
-            disabled: u.saving,
+            disabled: u.saving || !!u.loadFailed,
             onClick: nlsSaveLiveChat,
             className: "nls-btn nls-btn--primary",
             children: u.saving ? "Saving…" : "Save Live Chat Settings",

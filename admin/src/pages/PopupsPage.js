@@ -14,9 +14,64 @@ import {
   Trash2 as yt,
   X as _t,
 } from "lucide-react";
-import { DisplayConditions, ModalShell, PageFrame, StickyFooter, SuccessModal, nlsRange } from "../shared/common.js";
+import {
+  DisplayConditions,
+  ModalShell,
+  PageFrame,
+  StickyFooter,
+  SuccessModal,
+  buildFormPreviewDoc,
+  confirmDialog,
+  loadErrorText,
+  nlsRange,
+  NLS_BAD_ANSWER,
+  readRestJson,
+  revFetch,
+} from "../shared/common.js";
 
 const Is = "nexus-heading-mce";
+/* Popup body in the simulator: shortcodes are rendered by the server, the way the site shows them. */
+function PopupBodyPreview({ content: a, fallback: o }) {
+  const [doc, setDoc] = b.useState(""),
+    [height, setHeight] = b.useState(240),
+    ref = b.useRef(null),
+    hasShortcode = /\[[a-z][\w-]*[^\]]*\]/i.test(a || "");
+  b.useEffect(() => {
+    let gone = !1;
+    setDoc("");
+    if (!hasShortcode) return;
+    const body = new URLSearchParams({
+      action: "nexulesuite_popup_preview",
+      nonce: window.nexulesuite_Admin?.popupPreviewNonce || "",
+      content: a,
+    });
+    fetch(window.ajaxurl || "admin-ajax.php", { method: "POST", credentials: "same-origin", body })
+      .then(readRestJson)
+      .then((r) => {
+        gone || (typeof r.data?.html == "string" && r.data.html.trim() && setDoc(buildFormPreviewDoc({ ...r.data, css: (r.data.css || "") + "html,body,.wp-site-blocks{min-height:0!important;height:auto!important;background:transparent!important}" })));
+      })
+      .catch(() => {});
+    return () => {
+      gone = !0;
+    };
+  }, [a, hasShortcode]);
+  if (!doc) return o;
+  return e.jsx("iframe", {
+    ref,
+    title: "Popup body preview",
+    sandbox: "allow-scripts allow-same-origin allow-forms",
+    srcDoc: doc,
+    style: { height, width: "100%", border: 0 },
+    onLoad: () => {
+      const d = ref.current && ref.current.contentDocument,
+        w = ref.current && ref.current.contentWindow;
+      if (!d || !d.body) return;
+      const fit = () => setHeight(Math.max(120, Math.ceil(d.body.getBoundingClientRect().height)));
+      fit();
+      w && typeof w.ResizeObserver == "function" && new w.ResizeObserver(fit).observe(d.body);
+    },
+  });
+}
 function PopSectionHead({ icon: a, title: o, desc: i = null, pill: d = null }) {
   return e.jsxs("div", {
     className: "nls-card__header",
@@ -97,7 +152,7 @@ function HeadingEditor({ heading: a, onChange: o, disabled: i }) {
           toolbar:
             "formatselect | bold italic underline strikethrough | alignleft aligncenter alignright | bullist numlist | link | forecolor backcolor | removeformat | undo redo",
           content_style:
-            'body { font-family: "Plus Jakarta Sans", system-ui, sans-serif; font-size: 20px; line-height: 1.35; color: #0f172a; padding: 18px; margin: 0; }',
+            'body { font-family: "Plus Jakarta Sans", system-ui, sans-serif; font-size: 20px; line-height: 1.35; color: #151a2d; padding: 18px; margin: 0; }',
           setup: (W) => {
             ((x.current = W),
               W.on("init", () => {
@@ -128,7 +183,8 @@ function HeadingEditor({ heading: a, onChange: o, disabled: i }) {
     b.useEffect(() => {
       var U;
       const z = x.current || ((U = window == null ? void 0 : window.tinymce) == null ? void 0 : U.get(Is));
-      (z != null && z.initialized && d === "visual" && z.setContent(a || ""),
+      // Text typed here comes back through `a`; setting it again would send the caret to the start.
+      (z != null && z.initialized && d === "visual" && z.getContent() !== (a || "") && z.setContent(a || ""),
         d === "code" && f.current && (f.current.value = a || ""));
     }, [a, d]));
   const F = () => {
@@ -409,25 +465,25 @@ export function PopupsPage() {
       id: `pop-${Date.now()}`,
       name: "New Popup",
       eventName: `nexus-pop-${Date.now()}`,
-      heading: '<h2 style="margin:0; font-weight:500;">New Campaign Heading</h2>',
+      heading: '<h2 style="margin:0; font-weight:600;">New Campaign Heading</h2>',
       headingEditMode: "visual",
       subHeading: "Sub-text here",
       textAlign: "left",
       content: "<p>Content...</p>",
       style: {
-        buttonColor: "#2563eb",
+        buttonColor: "#3b3fd8",
         buttonWidth: "100",
         headingTextColor: "#ffffff",
-        headingBgColor: "#1e3a8a",
-        headingFontSize: "20",
-        bodyFontSize: "14",
+        headingBgColor: "#151a2d",
+        headingFontSize: "22",
+        bodyFontSize: "16",
         bodyBgColor: "#ffffff",
         width: "600",
         radius: "16",
-        padding: "30",
+        padding: "24",
         closeIconSize: "20",
         closeIconColor: "#ffffff",
-        closeIconBg: "#ff4444",
+        closeIconBg: "#151a2d",
       },
       logic: [
         {
@@ -452,6 +508,7 @@ export function PopupsPage() {
       error: "",
     }),
     [P, M] = b.useState(!1),
+    [nlsLoadFailed, nlsSetLoadFailed] = b.useState(!1),
     [T, F] = b.useState([]),
     [V, z] = b.useState({
       postTypes: [],
@@ -477,7 +534,7 @@ export function PopupsPage() {
         const oe =
             ((k = window == null ? void 0 : window.nexulesuite_Admin) == null ? void 0 : k.restUrl) || "/wp-json/",
           [xe, ve] = await Promise.all([
-            fetch(`${oe}nexulesuite_/v1/popups`, {
+            revFetch(`${oe}nexulesuite_/v1/popups`, {
               method: "GET",
               credentials: "same-origin",
               headers: {
@@ -494,8 +551,8 @@ export function PopupsPage() {
               },
             }),
           ]),
-          Ke = await xe.json(),
-          Xe = await ve.json(),
+          Xe = await ve.json().catch(() => null),
+          Ke = await readRestJson(xe),
           St = Array.isArray((Q = Ke == null ? void 0 : Ke.data) == null ? void 0 : Q.popups) ? Ke.data.popups : [];
         if (L) return;
         (i(St),
@@ -518,10 +575,11 @@ export function PopupsPage() {
         (i([]),
           F([]),
           u(null),
+          nlsSetLoadFailed(!0),
           y({
             loading: !1,
             saving: !1,
-            error: (oe == null ? void 0 : oe.message) || "Failed to load popups.",
+            error: loadErrorText(oe, "popups"),
           }));
       }
     }
@@ -673,7 +731,7 @@ export function PopupsPage() {
       try {
         const ue =
             ((L = window == null ? void 0 : window.nexulesuite_Admin) == null ? void 0 : L.restUrl) || "/wp-json/",
-          Q = await fetch(`${ue}nexulesuite_/v1/popups`, {
+          Q = await revFetch(`${ue}nexulesuite_/v1/popups`, {
             method: "POST",
             credentials: "same-origin",
             headers: {
@@ -684,13 +742,14 @@ export function PopupsPage() {
               popups: o,
             }),
           }),
-          he = await Q.json();
+          he = await Q.json().catch(() => null);
         if (!Q.ok || (he == null ? void 0 : he.success) !== !0)
-          throw new Error((he == null ? void 0 : he.message) || "Save failed.");
+          throw new Error((he == null ? NLS_BAD_ANSWER : he.message) || "Save failed.");
         const oe = Array.isArray((k = he == null ? void 0 : he.data) == null ? void 0 : k.popups) ? he.data.popups : o;
-        (i(oe),
+        // Edits made while the save was running stay on screen, still unsaved.
+        (i((cur) => (cur === o ? oe : cur)),
           F(oe),
-          u(((Z = oe[0]) == null ? void 0 : Z.id) || null),
+          u((cur) => (cur && o.some((x) => x.id === cur) ? cur : ((Z = oe[0]) == null ? void 0 : Z.id) || null)),
           y({
             loading: !1,
             saving: !1,
@@ -710,7 +769,7 @@ export function PopupsPage() {
         ? ""
         : L.replace(
             /\[forminator_form.*?\]/g,
-            '<div style="background:#f8fafc; border:2px dashed #cbd5e1; height:100px; display:flex; align-items:center; justify-content:center; border-radius:12px; color:#94a3b8; font-weight:600; font-size:11px;">Form integration preview</div>',
+            '<div style="background:#f8f9fc; border:2px dashed #c9d0df; height:100px; display:flex; align-items:center; justify-content:center; border-radius:12px; color:#8590a3; font-weight:600; font-size:11px;">Form integration preview</div>',
           );
   return e.jsxs(PageFrame, {
     title: "Popups",
@@ -719,11 +778,13 @@ export function PopupsPage() {
     headerRight: e.jsxs("button", {
       type: "button",
       onClick: le,
+      disabled: S.loading || nlsLoadFailed,
       className: "nls-btn nls-btn--primary",
       children: [e.jsx(dt, { "aria-hidden": "true" }), "Add New Popup"],
     }),
     footer: e.jsx(StickyFooter, {
       status: "Ready",
+      dirty: H,
       actions: e.jsxs(e.Fragment, {
         children: [
           e.jsx("button", {
@@ -736,7 +797,7 @@ export function PopupsPage() {
           e.jsxs("button", {
             type: "button",
             onClick: pe,
-            disabled: S.saving || !H,
+            disabled: S.saving || nlsLoadFailed || !H,
             className: "nls-btn nls-btn--primary",
             children: [e.jsx(bn, { "aria-hidden": "true" }), S.saving ? "Saving…" : "Save Popup Configuration"],
           }),
@@ -809,8 +870,8 @@ export function PopupsPage() {
                               }),
                               e.jsx("button", {
                                 type: "button",
-                                onClick: () => {
-                                  if (window.confirm(`Delete the popup "${L.name || "Untitled popup"}"? It is removed for good when you save.`))
+                                onClick: async () => {
+                                  if (await confirmDialog({ title: "Delete popup?", message: `“${L.name || "Untitled popup"}” is removed for good when you save.` }))
                                     ie(L.id);
                                 },
                                 className: "nls-icon-btn nls-icon-btn--sm nls-icon-btn--danger",
@@ -834,7 +895,7 @@ export function PopupsPage() {
               S.error
                 ? e.jsx("div", { className: "nls-notice nls-notice--danger", role: "alert", children: S.error })
                 : null,
-              !S.loading && !N
+              !S.loading && !nlsLoadFailed && !N
                 ? e.jsxs("div", {
                     className: "nls-empty",
                     children: [
@@ -1100,7 +1161,7 @@ export function PopupsPage() {
                                     e.jsx(PopupSlider, {
                                       label: "Heading font size (px)",
                                       value:
-                                        ((X = N == null ? void 0 : N.style) == null ? void 0 : X.headingFontSize) || 20,
+                                        ((X = N == null ? void 0 : N.style) == null ? void 0 : X.headingFontSize) || 22,
                                       min: 14,
                                       max: 40,
                                       unit: "px",
@@ -1471,7 +1532,7 @@ export function PopupsPage() {
                           e.jsx("div", {
                             className: "nls-pop-sim-heading font-bold max-w-none",
                             style: {
-                              fontSize: `${parseInt((p.style && p.style.headingFontSize) || 20, 10) || 20}px`,
+                              fontSize: `${parseInt((p.style && p.style.headingFontSize) || 22, 10) || 22}px`,
                             },
                             dangerouslySetInnerHTML: {
                               __html: p.heading,
@@ -1490,11 +1551,14 @@ export function PopupsPage() {
                           fontSize: `${parseInt((p.style && p.style.bodyFontSize) || 14, 10) || 14}px`,
                         },
                         children: [
-                          e.jsx("div", {
-                            className: "prose prose-slate max-w-none mb-8 font-medium",
-                            dangerouslySetInnerHTML: {
-                              __html: me(p.content),
-                            },
+                          e.jsx(PopupBodyPreview, {
+                            content: p.content,
+                            fallback: e.jsx("div", {
+                              className: "prose prose-slate max-w-none mb-8 font-medium",
+                              dangerouslySetInnerHTML: {
+                                __html: me(p.content),
+                              },
+                            }),
                           }),
                           e.jsx("div", {
                             className: "flex justify-center",

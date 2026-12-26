@@ -24,7 +24,7 @@ import {
 } from "lucide-react";
 import * as b from "react";
 import * as e from "react/jsx-runtime";
-import { ModalShell, PageFrame, StickyFooter, SuccessModal } from "../shared/common.js";
+import { ModalShell, loadErrorText, PageFrame, StickyFooter, SuccessModal, confirmDialog, revFetch } from "../shared/common.js";
 
 function jx(a) {
   var o;
@@ -81,40 +81,36 @@ function createDefaultTemplate() {
 const DEFAULT_EMAIL_HTML = `<html lang="en">
 <head><meta charset="UTF-8" /><title>Activity notification</title></head>
 <body>
-<table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="background-color:#eef2ff;padding:24px 10px;font-family:'Segoe UI',Roboto,Arial,sans-serif">
+<table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="background-color:#f4f5fa;padding:24px 12px;font-family:Inter,-apple-system,'Segoe UI',Roboto,Arial,sans-serif">
 <tr><td align="center">
-<table role="presentation" cellpadding="0" cellspacing="0" width="600" style="max-width:600px;width:100%;background:#ffffff;border-radius:14px;border:1px solid #e2e8f0">
+<table role="presentation" cellpadding="0" cellspacing="0" width="560" style="max-width:560px;width:100%;background:#ffffff;border-radius:12px;overflow:hidden;border:1px solid #e1e5ef;text-align:left">
 <tr>
-<td style="background:#1e293b;padding:26px 28px;text-align:left">
-<p style="margin:0;font-size:11px;letter-spacing:0.12em;text-transform:uppercase;color:#94a3b8;font-weight:600">Activity notification</p>
-<p style="margin:10px 0 0;font-size:22px;font-weight:700;color:#f8fafc;line-height:1.25">{siteName}</p>
-</td>
+<td style="background:#151a2d;padding:18px 28px;color:#ffffff;font-size:16px;font-weight:600">{siteName}</td>
 </tr>
 <tr>
-<td style="padding:28px 28px 8px;color:#334155;font-size:15px;line-height:1.65">
-<p style="margin:0 0 14px;font-size:17px;color:#0f172a"><strong>Hi,</strong></p>
-<p style="margin:0 0 22px">Someone has triggered <strong style="color:#0f172a">{btnName}</strong>. Here are the relevant details:</p>
-<p style="margin:0 0 12px;font-size:12px;font-weight:700;letter-spacing:0.06em;color:#64748b;text-transform:uppercase">Event details</p>
-<table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="border:1px solid #e2e8f0;border-radius:10px;overflow:hidden">
+<td style="padding:28px;color:#151a2d;font-size:14px;line-height:1.5">
+<h1 style="margin:0;font-size:22px;font-weight:600;line-height:1.3;color:#151a2d">{btnName} was used</h1>
+<table cellpadding="0" cellspacing="0" width="100%" style="margin-top:16px">
 <tr>
-<td style="padding:12px 16px;background:#f8fafc;font-size:12px;font-weight:600;color:#64748b;border-bottom:1px solid #e2e8f0">Purpose</td>
-<td style="padding:12px 16px;font-size:14px;color:#334155;border-bottom:1px solid #e2e8f0">{purpose}</td>
+<th scope="row" align="left" width="34%" style="padding:12px 16px 12px 0;font-size:14px;font-weight:600;color:#151a2d;border-bottom:1px solid #e1e5ef">Purpose</th>
+<td style="padding:12px 0;font-size:14px;color:#151a2d;border-bottom:1px solid #e1e5ef">{purpose}</td>
 </tr>
 <tr>
-<td style="padding:12px 16px;background:#f8fafc;font-size:12px;font-weight:600;color:#64748b">Date &#038; time</td>
-<td style="padding:12px 16px;font-size:14px;color:#334155">{dateTime}</td>
+<th scope="row" align="left" width="34%" style="padding:12px 16px 12px 0;font-size:14px;font-weight:600;color:#151a2d;border-bottom:1px solid #e1e5ef">Date &#038; time</th>
+<td style="padding:12px 0;font-size:14px;color:#151a2d;border-bottom:1px solid #e1e5ef">{dateTime}</td>
+</tr>
+<tr>
+<th scope="row" align="left" width="34%" style="padding:12px 16px 12px 0;font-size:14px;font-weight:600;color:#151a2d">Page</th>
+<td style="padding:12px 0;font-size:14px;color:#151a2d">{pageUrl}</td>
 </tr>
 </table>
-<table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:22px"><tr><td style="border-radius:10px;background:#2563eb">
-<a href="{pageUrl}" style="display:inline-block;padding:12px 22px;color:#ffffff!important;font-weight:700;font-size:14px;text-decoration:none;border-radius:10px">View related page</a>
+<table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:20px"><tr><td style="border-radius:8px;background:#3b3fd8">
+<a href="{pageUrl}" style="display:inline-block;padding:12px 22px;color:#ffffff!important;font-weight:600;font-size:16px;text-decoration:none;border-radius:8px">View related page</a>
 </td></tr></table>
 </td>
 </tr>
 <tr>
-<td style="padding:22px 28px;background:#f8fafc;border-top:1px solid #e2e8f0;font-size:12px;color:#64748b;line-height:1.6">
-<p style="margin:0">This message was sent from <a href="{siteUrl}" style="color:#2563eb;text-decoration:none">{siteName}</a>.</p>
-<p style="margin:14px 0 0">Copyright &copy; {year} <a href="{siteUrl}" style="color:#2563eb;text-decoration:none">{siteName}</a>. All rights reserved.</p>
-</td>
+<td style="padding:16px 28px;border-top:1px solid #e1e5ef;font-size:13px;color:#5b6778;line-height:1.5">Sent from <a href="{siteUrl}" style="color:#3b3fd8;text-decoration:none">{siteUrl}</a></td>
 </tr>
 </table>
 </td></tr>
@@ -240,6 +236,8 @@ export function EmailsPage() {
     }),
     [V, z] = b.useState(!1),
     [U, w] = b.useState([]),
+    [nlsLoadFailed, nlsSetLoadFailed] = b.useState(!1),
+    [nlsNeverSaved, nlsSetNeverSaved] = b.useState(!1),
     N = b.useMemo(() => a.find((O) => O.id === d) || a[0], [a, d]),
     H = b.useMemo(() => JSON.stringify(a) !== JSON.stringify(U), [a, U]);
   b.useEffect(() => {
@@ -252,7 +250,7 @@ export function EmailsPage() {
         error: "",
       });
       try {
-        const ee = await fetch(emailTemplatesUrl("nexulesuite_/v1/emails/templates"), {
+        const ee = await revFetch(emailTemplatesUrl("nexulesuite_/v1/emails/templates"), {
             method: "GET",
             credentials: "same-origin",
             headers: {
@@ -260,12 +258,15 @@ export function EmailsPage() {
                 ((pe = window == null ? void 0 : window.nexulesuite_Admin) == null ? void 0 : pe.nonce) || "",
             },
           }),
-          _ = await parseEmailResponse(ee),
-          X = Array.isArray((me = _ == null ? void 0 : _.data) == null ? void 0 : me.templates) ? _.data.templates : [];
+          _ = await parseEmailResponse(ee);
+        if (!ee.ok || (_ == null ? void 0 : _.success) !== !0) throw new Error((_ == null ? void 0 : _.message) || "");
+        const X = Array.isArray((me = _ == null ? void 0 : _.data) == null ? void 0 : me.templates) ? _.data.templates : [];
         if (O) return;
         const L = X.length ? X : [createDefaultTemplate()];
+        // The starter template shown on an empty site can be saved as it is, but it is not an unsaved edit.
         (o(L),
-          w(X),
+          w(L),
+          nlsSetNeverSaved(!X.length),
           u(((B = L[0]) == null ? void 0 : B.id) || null),
           F({
             loading: !1,
@@ -274,14 +275,14 @@ export function EmailsPage() {
           }));
       } catch (ee) {
         if (O) return;
-        const _ = [createDefaultTemplate()];
-        (o(_),
+        (o([]),
           w([]),
-          u(_[0].id),
+          u(null),
+          nlsSetLoadFailed(!0),
           F({
             loading: !1,
             saving: !1,
-            error: (ee == null ? void 0 : ee.message) || "Failed to load templates.",
+            error: loadErrorText(ee, "email templates"),
           }));
       }
     }
@@ -329,8 +330,11 @@ export function EmailsPage() {
       });
     },
     J = (O) => {
-      if (O.key !== "Enter" && O.key !== ",") return;
-      O.preventDefault();
+      // An address still in the box when it loses focus counts too; it used to be dropped on save.
+      if (O.type !== "blur") {
+        if (O.key !== "Enter" && O.key !== ",") return;
+        O.preventDefault();
+      }
       const te = p.trim().replace(",", "");
       if (!te || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(te)) return;
       const me = Array.isArray(N == null ? void 0 : N.recipients) ? N.recipients : [];
@@ -356,7 +360,7 @@ export function EmailsPage() {
       }));
       const O = Array.isArray(i.current) ? i.current : [];
       try {
-        const B = await fetch(emailTemplatesUrl("nexulesuite_/v1/emails/templates"), {
+        const B = await revFetch(emailTemplatesUrl("nexulesuite_/v1/emails/templates"), {
             method: "POST",
             credentials: "same-origin",
             headers: {
@@ -378,9 +382,11 @@ export function EmailsPage() {
         const _ = Array.isArray((pe = ee == null ? void 0 : ee.data) == null ? void 0 : pe.templates)
           ? ee.data.templates
           : a;
-        (o(_),
+        // Edits made while the save was running stay on screen, still unsaved.
+        (o((cur) => (cur === O ? _ : cur)),
           w(_),
-          u(((me = _[0]) == null ? void 0 : me.id) || null),
+          nlsSetNeverSaved(!1),
+          u((cur) => (cur && O.some((x) => x.id === cur) ? cur : ((me = _[0]) == null ? void 0 : me.id) || null)),
           F({
             loading: !1,
             saving: !1,
@@ -418,11 +424,13 @@ export function EmailsPage() {
     headerRight: e.jsxs("button", {
       type: "button",
       onClick: I,
+      disabled: T.loading || nlsLoadFailed,
       className: "nls-btn nls-btn--primary",
       children: [e.jsx(dt, { size: 16, "aria-hidden": "true" }), " Create New Template"],
     }),
     footer: e.jsx(StickyFooter, {
       status: "Ready",
+      dirty: H,
       actions: e.jsxs(e.Fragment, {
         children: [
           e.jsx("button", {
@@ -435,7 +443,7 @@ export function EmailsPage() {
           e.jsxs("button", {
             type: "button",
             onClick: le,
-            disabled: T.saving || !H,
+            disabled: T.saving || nlsLoadFailed || (!H && !nlsNeverSaved && !p.trim()),
             className: "nls-btn nls-btn--primary",
             children: [
               e.jsx(bn, { size: 16, "aria-hidden": "true" }),
@@ -504,8 +512,8 @@ export function EmailsPage() {
                               }),
                               e.jsx("button", {
                                 type: "button",
-                                onClick: () => {
-                                  if (window.confirm(`Delete the email template "${O.name || "Untitled Template"}"? It is removed for good when you save.`))
+                                onClick: async () => {
+                                  if (await confirmDialog({ title: "Delete email template?", message: `“${O.name || "Untitled Template"}” is removed for good when you save.` }))
                                     C(O.id);
                                 },
                                 className: "nls-icon-btn nls-icon-btn--sm nls-icon-btn--danger",
@@ -634,6 +642,7 @@ export function EmailsPage() {
                                   value: p,
                                   onChange: (O) => h(O.target.value),
                                   onKeyDown: J,
+                                  onBlur: J,
                                   placeholder: "Enter email address...",
                                   className: "nls-em-recipients__input",
                                 }),

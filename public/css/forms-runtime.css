@@ -35,7 +35,7 @@
   --nexulesuite_st-field-pad: var(--nexulesuite_st-form-field-padding, 12px);
   --nexulesuite_st-label-sp: var(--nexulesuite_st-form-label-spacing, 6px);
   /* Clean default: subtle input border only (never on field wrappers). */
-  --nexulesuite_st-form-field-border-color: #cbd5e1;
+  --nexulesuite_st-form-field-border-color: #c9d0df;
   --nexulesuite_st-form-field-border-style: solid;
   --nexulesuite_st-form-field-border-width: 1px;
   font-size: clamp(
@@ -43,7 +43,7 @@
     calc(var(--nexulesuite_st-fs-field) * 0.82 + 0.35cqi),
     calc(var(--nexulesuite_st-fs-field) * 1.12)
   ) !important;
-  color: var(--nexulesuite_st-form-text, #1e293b) !important;
+  color: var(--nexulesuite_st-form-text, #1f2638) !important;
   line-height: 1.5 !important;
   overflow-wrap: anywhere !important;
   word-wrap: break-word !important;
@@ -78,7 +78,8 @@
 /* Honeypot: off-screen trap for bots (humans should not tab here). */
 .nexulesuite_st-form .nexulesuite_st-hp {
   position: absolute !important;
-  left: -10000px !important;
+  left: auto !important;
+  inset-inline-start: -10000px !important; /* a physical left offset scrolls right-to-left pages */
   top: auto !important;
   width: 1px !important;
   height: 1px !important;
@@ -110,10 +111,10 @@
 /* ── Form body card ──────────────────────────────────────── */
 .nexulesuite_st-form .nexulesuite_st-form__body {
   background: var(--nexulesuite_st-form-bg, #ffffff) !important;
-  border: 1px solid #e2e8f0 !important;
+  border: 1px solid #e1e5ef !important;
   border-radius: clamp(8px, 2.2cqi, 18px) !important;
   padding: clamp(10px, 3.2cqi, 28px) !important;
-  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.07) !important;
+  box-shadow: 0 2px 8px rgba(21, 26, 45, 0.07) !important;
   width: 100% !important;
   min-width: 0 !important;
   overflow: visible !important;
@@ -130,14 +131,14 @@
   margin: 0 auto !important;
   border-radius: 1.5rem !important;
   background: #ffffff !important;
-  border: 1px solid #f1f5f9 !important;
-  box-shadow: 0 25px 50px -12px rgba(15, 23, 42, 0.18) !important;
+  border: 1px solid #f1f3f9 !important;
+  box-shadow: 0 25px 50px -12px rgba(21, 26, 45, 0.18) !important;
   overflow: hidden !important;
   font-family: inherit !important;
 }
 
 .nexulesuite_st-form .nexulesuite_st-form-result-card--error {
-  border-color: #fecdd3 !important;
+  border-color: #f5bdb9 !important;
   box-shadow: 0 25px 50px -12px rgba(190, 18, 60, 0.12) !important;
 }
 
@@ -157,13 +158,13 @@
 }
 
 .nexulesuite_st-form .nexulesuite_st-form-result-card--success .nexulesuite_st-form-result-card__icon {
-  background: #ecfdf5 !important;
-  color: #10b981 !important;
+  background: #e9f8f1 !important;
+  color: #0b7a55 !important;
 }
 
 .nexulesuite_st-form .nexulesuite_st-form-result-card--error .nexulesuite_st-form-result-card__icon {
-  background: #fff1f2 !important;
-  color: #f43f5e !important;
+  background: #fef1f0 !important;
+  color: #c22a2a !important;
 }
 
 .nexulesuite_st-form .nexulesuite_st-form-result-card__icon svg {
@@ -175,21 +176,21 @@
   font-size: 1.25rem !important;
   font-weight: 800 !important;
   line-height: 1.25 !important;
-  color: #0f172a !important;
+  color: #151a2d !important;
 }
 
 /* Form-level theming */
 .nexulesuite_st-form .nexulesuite_st-form__body {
-  color: var(--nexulesuite_st-form-text, #1e293b) !important;
+  color: var(--nexulesuite_st-form-text, #1f2638) !important;
 }
 
 /* Checkbox / radio / consent links — match primary button (not stepper chrome). */
 .nexulesuite_st-form input[type="checkbox"],
 .nexulesuite_st-form input[type="radio"] {
-  accent-color: var(--nexulesuite_st-btn, #7c3aed) !important;
+  accent-color: var(--nexulesuite_st-btn, #3b3fd8) !important;
 }
 .nexulesuite_st-form .nexulesuite_st-consent a {
-  color: var(--nexulesuite_st-btn, #7c3aed) !important;
+  color: var(--nexulesuite_st-btn, #3b3fd8) !important;
 }
 
 .nexulesuite_st-form .nexulesuite_st-form-result-card__message {
@@ -197,7 +198,7 @@
   font-size: 0.875rem !important;
   font-weight: 500 !important;
   line-height: 1.55 !important;
-  color: #64748b !important;
+  color: #5b6778 !important;
   white-space: pre-wrap !important;
   word-break: break-word !important;
 }
@@ -210,7 +211,7 @@
   padding: 1rem 1.25rem !important;
   border: none !important;
   border-radius: 1rem !important;
-  background: #0f172a !important;
+  background: #151a2d !important;
   color: #ffffff !important;
   font-size: 0.875rem !important;
   font-weight: 800 !important;
@@ -220,7 +221,7 @@
 }
 
 .nexulesuite_st-form .nexulesuite_st-form-result-card__dismiss:hover {
-  background: #020617 !important;
+  background: #151a2d !important;
 }
 
 /* ── Multi-step progress (thin bar + dots) ───────────────── */
@@ -233,7 +234,7 @@
 .nexulesuite_st-form .nexulesuite_st-progress__track {
   height: 4px !important;
   border-radius: 999px !important;
-  background: color-mix(in srgb, var(--nexulesuite_st-form-text, #1e293b), transparent 88%) !important;
+  background: color-mix(in srgb, var(--nexulesuite_st-form-text, #1f2638), transparent 88%) !important;
   overflow: hidden !important;
   width: 100% !important;
 }
@@ -244,8 +245,8 @@
   border-radius: inherit !important;
   background: linear-gradient(
     90deg,
-    var(--nexulesuite_st-stepper, #7c3aed),
-    color-mix(in srgb, var(--nexulesuite_st-stepper, #7c3aed), #fff 18%)
+    var(--nexulesuite_st-stepper, #3b3fd8),
+    color-mix(in srgb, var(--nexulesuite_st-stepper, #3b3fd8), #fff 18%)
   ) !important;
   transition: width 0.38s cubic-bezier(0.4, 0, 0.2, 1) !important;
 }
@@ -265,7 +266,7 @@
   width: 8px !important;
   height: 8px !important;
   border-radius: 50% !important;
-  background: color-mix(in srgb, var(--nexulesuite_st-form-text, #1e293b), transparent 82%) !important;
+  background: color-mix(in srgb, var(--nexulesuite_st-form-text, #1f2638), transparent 82%) !important;
   transition:
     transform 0.28s cubic-bezier(0.34, 1.56, 0.64, 1),
     background 0.22s ease,
@@ -273,16 +274,16 @@
 }
 
 .nexulesuite_st-form .nexulesuite_st-progress__dot--done {
-  background: var(--nexulesuite_st-stepper, #7c3aed) !important;
+  background: var(--nexulesuite_st-stepper, #3b3fd8) !important;
   opacity: 0.55 !important;
   transform: scale(1) !important;
 }
 
 .nexulesuite_st-form .nexulesuite_st-progress__dot--active {
-  background: var(--nexulesuite_st-stepper, #7c3aed) !important;
+  background: var(--nexulesuite_st-stepper, #3b3fd8) !important;
   opacity: 1 !important;
   transform: scale(1.28) !important;
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--nexulesuite_st-stepper, #7c3aed), transparent 78%) !important;
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--nexulesuite_st-stepper, #3b3fd8), transparent 78%) !important;
 }
 
 /* ── Grid / layout ───────────────────────────────────────── */
@@ -380,6 +381,10 @@
   padding: 0 !important;
   margin: 0 !important;
 }
+/* Show/hide rules: has to beat the display:flex above. */
+.nexulesuite_st-form .nexulesuite_st-field[data-nexulesuite_cond-hidden="1"] {
+  display: none !important;
+}
 
 .nexulesuite_st-form .nexulesuite_st-compound,
 .nexulesuite_st-form .nexulesuite_st-options,
@@ -400,7 +405,7 @@
     calc(var(--nexulesuite_st-fs-label) * 1.1)
   ) !important;
   font-weight: 600 !important;
-  color: color-mix(in srgb, var(--nexulesuite_st-form-text, #1e293b), #000 15%) !important;
+  color: color-mix(in srgb, var(--nexulesuite_st-form-text, #1f2638), #000 15%) !important;
   margin: 0 !important;
   padding: 0 !important;
   line-height: 1.4 !important;
@@ -412,10 +417,10 @@
   font-size: 12px !important;
   font-weight: 400 !important;
   line-height: 1.45 !important;
-  color: color-mix(in srgb, var(--nexulesuite_st-form-text, #1e293b), transparent 32%) !important;
+  color: color-mix(in srgb, var(--nexulesuite_st-form-text, #1f2638), transparent 32%) !important;
 }
 .nexulesuite_st-form .nexulesuite_st-req {
-  color: #ef4444 !important;
+  color: #c22a2a !important;
   margin-left: 3px !important;
   font-weight: 700 !important;
 }
@@ -472,7 +477,7 @@
   ) !important;
   font-weight: 500 !important;
   line-height: 1.2 !important;
-  color: var(--nexulesuite_st-form-placeholder, color-mix(in srgb, var(--nexulesuite_st-form-field-text, #0f172a), transparent 45%)) !important;
+  color: var(--nexulesuite_st-form-placeholder, color-mix(in srgb, var(--nexulesuite_st-form-field-text, #151a2d), transparent 45%)) !important;
   background: transparent !important;
   pointer-events: none !important;
   transform: translateY(-50%) !important;
@@ -514,7 +519,7 @@
   ) !important;
   font-weight: 500 !important;
   transform: translateY(-50%) !important;
-  color: color-mix(in srgb, var(--nexulesuite_st-form-text, #1e293b), transparent 25%) !important;
+  color: color-mix(in srgb, var(--nexulesuite_st-form-text, #1f2638), transparent 25%) !important;
   /* Match the surface behind the field so the border appears interrupted. */
   background: var(--nexulesuite_popup-body-bg, var(--nexulesuite_st-form-bg, #ffffff)) !important;
   padding: 0 0.35rem !important;
@@ -524,7 +529,7 @@
 .nexulesuite_st-form .nexulesuite_st-float-wrap:focus-within .nexulesuite_st-float-label,
 .nexulesuite_st-form .nexulesuite_st-float-wrap .nexulesuite_st-input:focus + .nexulesuite_st-float-label,
 .nexulesuite_st-form .nexulesuite_st-float-wrap .nexulesuite_st-textarea:focus + .nexulesuite_st-float-label {
-  color: var(--nexulesuite_st-btn, #7c3aed) !important;
+  color: var(--nexulesuite_st-btn, #3b3fd8) !important;
 }
 
 /* ── Text inputs, textarea, select ──────────────────────── */
@@ -577,11 +582,11 @@
   ) !important;
   font-family: inherit !important;
   /* Keep fields readable even when the form theme sets light text on a dark background. */
-  color: var(--nexulesuite_st-form-field-text, #0f172a) !important;
+  color: var(--nexulesuite_st-form-field-text, #151a2d) !important;
   background: var(--nexulesuite_st-form-field-bg, #ffffff) !important;
   border: var(--nexulesuite_st-form-field-border-width, 1px)
     var(--nexulesuite_st-form-field-border-style, solid)
-    var(--nexulesuite_st-form-field-border-color, #cbd5e1) !important;
+    var(--nexulesuite_st-form-field-border-color, #8590a3) !important;
   border-radius: var(--nexulesuite_st-form-field-radius, 10px) !important;
   outline: none !important;
   box-shadow: none !important;
@@ -623,11 +628,11 @@
     calc(var(--nexulesuite_st-fs-field) * 1.1)
   ) !important;
   font-family: inherit !important;
-  color: var(--nexulesuite_st-form-field-text, #0f172a) !important;
+  color: var(--nexulesuite_st-form-field-text, #151a2d) !important;
   background: var(--nexulesuite_st-form-field-bg, #ffffff) !important;
   border: var(--nexulesuite_st-form-field-border-width, 1px)
     var(--nexulesuite_st-form-field-border-style, solid)
-    var(--nexulesuite_st-form-field-border-color, #cbd5e1) !important;
+    var(--nexulesuite_st-form-field-border-color, #8590a3) !important;
   border-radius: var(--nexulesuite_st-form-field-radius, 10px) !important;
   cursor: pointer !important;
   user-select: none !important;
@@ -636,10 +641,10 @@
 
 .nexulesuite_st-form .nexulesuite_st-select-btn:focus {
   outline: none !important;
-  border-color: var(--nexulesuite_st-btn, #7c3aed) !important;
+  border-color: var(--nexulesuite_st-btn, #3b3fd8) !important;
   box-shadow:
-    0 0 0 2px color-mix(in srgb, var(--nexulesuite_st-btn, #7c3aed), transparent 82%),
-    0 6px 18px -10px color-mix(in srgb, var(--nexulesuite_st-btn, #7c3aed), transparent 58%) !important;
+    0 0 0 2px color-mix(in srgb, var(--nexulesuite_st-btn, #3b3fd8), transparent 82%),
+    0 6px 18px -10px color-mix(in srgb, var(--nexulesuite_st-btn, #3b3fd8), transparent 58%) !important;
   background: #ffffff !important;
 }
 
@@ -653,14 +658,14 @@
 }
 
 .nexulesuite_st-form .nexulesuite_st-select-btn__text--placeholder {
-  color: var(--nexulesuite_st-form-placeholder, color-mix(in srgb, var(--nexulesuite_st-form-field-text, #0f172a), transparent 45%)) !important;
+  color: var(--nexulesuite_st-form-placeholder, color-mix(in srgb, var(--nexulesuite_st-form-field-text, #151a2d), transparent 45%)) !important;
 }
 
 .nexulesuite_st-form .nexulesuite_st-select-btn__chev {
   flex: 0 0 auto !important;
   width: 16px !important;
   height: 16px !important;
-  color: #94a3b8 !important;
+  color: #8590a3 !important;
 }
 
 /* The dropdown menu is fixed-positioned (in JS) so it can escape overflow clipping. */
@@ -668,9 +673,9 @@
   position: fixed !important;
   z-index: 2147483000 !important;
   background: #ffffff !important;
-  border: 1px solid #e2e8f0 !important;
+  border: 1px solid #e1e5ef !important;
   border-radius: 10px !important;
-  box-shadow: 0 18px 55px rgba(15, 23, 42, 0.18) !important;
+  box-shadow: 0 18px 55px rgba(21, 26, 45, 0.18) !important;
   overflow: auto !important;
   padding: 6px !important;
   margin: 0 !important;
@@ -723,22 +728,23 @@
   padding: 10px 10px !important;
   border-radius: 8px !important;
   font-size: 14px !important;
-  color: #0f172a !important;
+  color: #151a2d !important;
   cursor: pointer !important;
   line-height: 1.35 !important;
   position: relative !important;
   padding-right: 30px !important;
 }
 .nexulesuite_st-select-opt[aria-disabled="true"] {
-  color: #94a3b8 !important;
+  color: #8590a3 !important;
   cursor: not-allowed !important;
 }
+.nexulesuite_st-select-menu .nexulesuite_st-select-opt.is-active:not([aria-disabled="true"]),
 .nexulesuite_st-select-opt:hover:not([aria-disabled="true"]) {
-  background: #f1f5f9 !important;
+  background: #f1f3f9 !important;
 }
 .nexulesuite_st-select-opt[aria-selected="true"] {
-  background: color-mix(in srgb, var(--nexulesuite_st-btn, #7c3aed), transparent 90%) !important;
-  color: color-mix(in srgb, var(--nexulesuite_st-btn, #7c3aed), #000 18%) !important;
+  background: color-mix(in srgb, var(--nexulesuite_st-btn, #3b3fd8), transparent 90%) !important;
+  color: color-mix(in srgb, var(--nexulesuite_st-btn, #3b3fd8), #000 18%) !important;
   font-weight: 700 !important;
 }
 
@@ -749,7 +755,7 @@
   top: 50% !important;
   transform: translateY(-50%) !important;
   font-weight: 900 !important;
-  color: color-mix(in srgb, var(--nexulesuite_st-btn, #7c3aed), #000 12%) !important;
+  color: color-mix(in srgb, var(--nexulesuite_st-btn, #3b3fd8), #000 12%) !important;
 }
 .nexulesuite_st-form .nexulesuite_st-select {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='%2394a3b8' viewBox='0 0 16 16'%3E%3Cpath d='M7.247 11.14L2.451 5.658C1.885 5.013 2.345 4 3.204 4h9.592a1 1 0 0 1 .753 1.659l-4.796 5.48a1 1 0 0 1-1.506 0z'/%3E%3C/svg%3E") !important;
@@ -769,31 +775,31 @@
 .nexulesuite_st-form .nexulesuite_st-select:hover:not(:disabled):not(:focus):not(.nexulesuite_st-input--invalid):not(.nexulesuite_st-input--inline-invalid) {
   border-color: color-mix(
     in srgb,
-    var(--nexulesuite_st-form-field-border-color, #cbd5e1),
-    var(--nexulesuite_st-btn, #7c3aed) 32%
+    var(--nexulesuite_st-form-field-border-color, #8590a3),
+    var(--nexulesuite_st-btn, #3b3fd8) 32%
   ) !important;
 }
 
 .nexulesuite_st-form .nexulesuite_st-input:focus,
 .nexulesuite_st-form .nexulesuite_st-textarea:focus,
 .nexulesuite_st-form .nexulesuite_st-select:focus {
-  border-color: var(--nexulesuite_st-btn, #7c3aed) !important;
+  border-color: var(--nexulesuite_st-btn, #3b3fd8) !important;
   /* Slim focus ring + light glow */
   box-shadow:
-    0 0 0 2px color-mix(in srgb, var(--nexulesuite_st-btn, #7c3aed), transparent 82%),
-    0 6px 18px -10px color-mix(in srgb, var(--nexulesuite_st-btn, #7c3aed), transparent 58%) !important;
+    0 0 0 2px color-mix(in srgb, var(--nexulesuite_st-btn, #3b3fd8), transparent 82%),
+    0 6px 18px -10px color-mix(in srgb, var(--nexulesuite_st-btn, #3b3fd8), transparent 58%) !important;
   background: #ffffff !important;
 }
 
 /* Dropdown list (best-effort; some browsers limit styling <option>). */
 .nexulesuite_st-form .nexulesuite_st-select option,
 .nexulesuite_st-form .nexulesuite_st-select optgroup {
-  color: #0f172a !important;
+  color: #151a2d !important;
   background: #ffffff !important;
 }
 .nexulesuite_st-form .nexulesuite_st-input::placeholder,
 .nexulesuite_st-form .nexulesuite_st-textarea::placeholder {
-  color: var(--nexulesuite_st-form-placeholder, color-mix(in srgb, var(--nexulesuite_st-form-field-text, #0f172a), transparent 45%)) !important;
+  color: var(--nexulesuite_st-form-placeholder, color-mix(in srgb, var(--nexulesuite_st-form-field-text, #151a2d), transparent 45%)) !important;
   font-size: clamp(
     max(10px, calc(var(--nexulesuite_st-fs-ph) * 0.9)),
     calc(var(--nexulesuite_st-fs-ph) * 0.85 + 0.25cqi),
@@ -819,7 +825,7 @@
 .nexulesuite_st-form .nexulesuite_st-input.nexulesuite_st-input--invalid,
 .nexulesuite_st-form .nexulesuite_st-textarea.nexulesuite_st-input--invalid,
 .nexulesuite_st-form .nexulesuite_st-select.nexulesuite_st-input--invalid {
-  border-color: #e11d48 !important;
+  border-color: #c22a2a !important;
   box-shadow: 0 0 0 3px rgba(225, 29, 72, 0.18) !important;
   animation: nexulesuite_shake-invalid 0.28s ease-out both !important;
 }
@@ -827,21 +833,21 @@
 .nexulesuite_st-form .nexulesuite_st-input.nexulesuite_st-input--inline-invalid,
 .nexulesuite_st-form .nexulesuite_st-textarea.nexulesuite_st-input--inline-invalid,
 .nexulesuite_st-form .nexulesuite_st-select.nexulesuite_st-input--inline-invalid {
-  border-color: #fb7185 !important;
+  border-color: #f5bdb9 !important;
   box-shadow: 0 0 0 2px rgba(244, 63, 94, 0.14) !important;
 }
 
 .nexulesuite_st-form .nexulesuite_st-input.nexulesuite_st-input--inline-invalid:focus,
 .nexulesuite_st-form .nexulesuite_st-textarea.nexulesuite_st-input--inline-invalid:focus,
 .nexulesuite_st-form .nexulesuite_st-select.nexulesuite_st-input--inline-invalid:focus {
-  border-color: #f43f5e !important;
+  border-color: #c22a2a !important;
   box-shadow: 0 0 0 2px rgba(244, 63, 94, 0.22) !important;
 }
 
 .nexulesuite_st-form .nexulesuite_st-input.nexulesuite_st-input--invalid:focus,
 .nexulesuite_st-form .nexulesuite_st-textarea.nexulesuite_st-input--invalid:focus,
 .nexulesuite_st-form .nexulesuite_st-select.nexulesuite_st-input--invalid:focus {
-  border-color: #be123c !important;
+  border-color: #a11f1f !important;
   box-shadow: 0 0 0 3px rgba(225, 29, 72, 0.28) !important;
 }
 
@@ -860,31 +866,31 @@
   align-items: center !important;
   gap: 0 !important;
   width: 100% !important;
-  border: 1.5px solid var(--nexulesuite_st-form-field-border-color, #cbd5e1) !important;
+  border: 1.5px solid var(--nexulesuite_st-form-field-border-color, #8590a3) !important;
   border-radius: 10px !important;
   overflow: hidden !important;
-  background: #f8fafc !important;
+  background: #f8f9fc !important;
   transition:
     border-color 0.22s ease,
     box-shadow 0.22s ease !important;
 }
 .nexulesuite_st-form .nexulesuite_st-file-wrap:focus-within {
-  border-color: var(--nexulesuite_st-btn, #7c3aed) !important;
+  border-color: var(--nexulesuite_st-btn, #3b3fd8) !important;
   box-shadow:
-    0 0 0 2px color-mix(in srgb, var(--nexulesuite_st-btn, #7c3aed), transparent 82%),
-    0 6px 18px -10px color-mix(in srgb, var(--nexulesuite_st-btn, #7c3aed), transparent 58%) !important;
+    0 0 0 2px color-mix(in srgb, var(--nexulesuite_st-btn, #3b3fd8), transparent 82%),
+    0 6px 18px -10px color-mix(in srgb, var(--nexulesuite_st-btn, #3b3fd8), transparent 58%) !important;
 }
 .nexulesuite_st-form .nexulesuite_st-file-btn {
   flex-shrink: 0 !important;
   padding: 11px 16px !important;
-  background: #e8e3ff !important;
-  color: #5b21b6 !important;
+  background: #bfc5f8 !important;
+  color: #2f33b8 !important;
   font-size: 13px !important;
   font-weight: 600 !important;
   white-space: nowrap !important;
   cursor: pointer !important;
   border: none !important;
-  border-right: 1.5px solid var(--nexulesuite_st-form-field-border-color, #cbd5e1) !important;
+  border-right: 1.5px solid var(--nexulesuite_st-form-field-border-color, #8590a3) !important;
   display: flex !important;
   align-items: center !important;
   gap: 6px !important;
@@ -893,7 +899,7 @@
   flex: 1 !important;
   padding: 11px 14px !important;
   font-size: 13px !important;
-  color: #94a3b8 !important;
+  color: #8590a3 !important;
   white-space: nowrap !important;
   overflow: hidden !important;
   text-overflow: ellipsis !important;
@@ -927,14 +933,14 @@
   align-items: center !important;
   gap: 8px !important;
   font-size: 14px !important;
-  color: #334155 !important;
+  color: #323b4e !important;
   cursor: pointer !important;
 }
 .nexulesuite_st-form .nexulesuite_st-option input[type="radio"],
 .nexulesuite_st-form .nexulesuite_st-option input[type="checkbox"] {
   width: 16px !important;
   height: 16px !important;
-  accent-color: #7c3aed !important;
+  accent-color: #3b3fd8 !important;
   cursor: pointer !important;
   flex-shrink: 0 !important;
   margin: 0 !important;
@@ -946,18 +952,18 @@
   align-items: flex-start !important;
   gap: 10px !important;
   font-size: 13px !important;
-  color: #475569 !important;
+  color: #465063 !important;
   line-height: 1.5 !important;
 }
 .nexulesuite_st-form .nexulesuite_st-consent input[type="checkbox"] {
   width: 16px !important;
   height: 16px !important;
-  accent-color: #7c3aed !important;
+  accent-color: #3b3fd8 !important;
   margin-top: 2px !important;
   flex-shrink: 0 !important;
 }
 .nexulesuite_st-form .nexulesuite_st-consent a {
-  color: #7c3aed !important;
+  color: #3b3fd8 !important;
   text-decoration: underline !important;
 }
 
@@ -986,22 +992,22 @@
   gap: 6px !important;
 }
 .nexulesuite_st-form .nexulesuite_st-btn--primary {
-  background: var(--nexulesuite_st-btn, #7c3aed) !important;
-  border-color: var(--nexulesuite_st-btn, #7c3aed) !important;
+  background: var(--nexulesuite_st-btn, #3b3fd8) !important;
+  border-color: var(--nexulesuite_st-btn, #3b3fd8) !important;
   color: #ffffff !important;
 }
 .nexulesuite_st-form .nexulesuite_st-btn--primary:hover {
-  background: color-mix(in srgb, var(--nexulesuite_st-btn, #7c3aed), #000 15%) !important;
-  border-color: color-mix(in srgb, var(--nexulesuite_st-btn, #7c3aed), #000 15%) !important;
+  background: color-mix(in srgb, var(--nexulesuite_st-btn, #3b3fd8), #000 15%) !important;
+  border-color: color-mix(in srgb, var(--nexulesuite_st-btn, #3b3fd8), #000 15%) !important;
   transform: translateY(-1px) !important;
 }
 .nexulesuite_st-form .nexulesuite_st-btn--secondary {
   background: #ffffff !important;
-  border-color: #e2e8f0 !important;
-  color: #475569 !important;
+  border-color: #e1e5ef !important;
+  color: #465063 !important;
 }
 .nexulesuite_st-form .nexulesuite_st-btn--secondary:hover {
-  background: #f8fafc !important;
+  background: #f8f9fc !important;
 }
 .nexulesuite_st-form .nexulesuite_st-btn:disabled,
 .nexulesuite_st-form .nexulesuite_st-btn:disabled:hover {
@@ -1025,22 +1031,22 @@
 .nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-actions .nexulesuite_st-btn--primary.nexulesuite_st-submit--gated:disabled:not(.nexulesuite_st-btn--loading):not(.nexulesuite_st-btn--success) {
   opacity: 1 !important;
   filter: none !important;
-  background: #e7e7e7 !important;
-  border-color: #e7e7e7 !important;
-  color: #5f5f5f !important;
+  background: #e1e5ef !important;
+  border-color: #e1e5ef !important;
+  color: #465063 !important;
   cursor: not-allowed !important;
 }
 
 /* Keyboard focus for controls that had none of their own. */
 .nexulesuite_st-form .nexulesuite_st-btn:focus-visible,
 .nexulesuite_st-form .nexulesuite_st-form-result-card__dismiss:focus-visible {
-  outline: 2px solid var(--nexulesuite_st-btn, #262626) !important;
+  outline: 2px solid var(--nexulesuite_st-btn, #151a2d) !important;
   outline-offset: 2px !important;
 }
 .nexulesuite_st-form .nexulesuite_st-option input:focus-visible,
 .nexulesuite_st-form .nexulesuite_st-consent input:focus-visible,
 .nexulesuite_st-form .nexulesuite_st-consent a:focus-visible {
-  outline: 2px solid var(--nexulesuite_st-btn, #262626) !important;
+  outline: 2px solid var(--nexulesuite_st-btn, #151a2d) !important;
   outline-offset: 2px !important;
 }
 
@@ -1062,8 +1068,8 @@
 }
 
 .nexulesuite_st-form .nexulesuite_st-btn--primary.nexulesuite_st-btn--success {
-  background: #10b981 !important;
-  border-color: #059669 !important;
+  background: #0b7a55 !important;
+  border-color: #0b7a55 !important;
   color: #ffffff !important;
 }
 
@@ -1100,20 +1106,20 @@
 /* ── Submission feedback messages ────────────────────────── */
 .nexulesuite_st-form .nexulesuite_st-success {
   padding: 14px 18px !important;
-  background: #f0fdf4 !important;
-  border: 1px solid #bbf7d0 !important;
+  background: #e9f8f1 !important;
+  border: 1px solid #a5dec8 !important;
   border-radius: 10px !important;
-  color: #15803d !important;
+  color: #0b7a55 !important;
   font-size: 14px !important;
   font-weight: 600 !important;
   margin-top: 8px !important;
 }
 .nexulesuite_st-form .nexulesuite_st-error {
   padding: 14px 18px !important;
-  background: #fff1f2 !important;
-  border: 1px solid #fecdd3 !important;
+  background: #fef1f0 !important;
+  border: 1px solid #f5bdb9 !important;
   border-radius: 10px !important;
-  color: #be123c !important;
+  color: #a11f1f !important;
   font-size: 14px !important;
   font-weight: 600 !important;
   margin-top: 8px !important;
@@ -1139,7 +1145,7 @@
 /* Some themes set light text on popup body; keep native <select> text visible (esp. WebKit). */
 .nexulesuite_popup__body .nexulesuite_st-form .nexulesuite_st-select,
 .nexulesuite_chat-inline-popup-body .nexulesuite_st-form .nexulesuite_st-select {
-  color: var(--nexulesuite_st-form-field-text, var(--nexulesuite_st-form-text, #0f172a)) !important;
+  color: var(--nexulesuite_st-form-field-text, var(--nexulesuite_st-form-text, #151a2d)) !important;
   -webkit-text-fill-color: currentColor !important;
 }
 
@@ -1289,7 +1295,7 @@
 
 @media (min-width: 1800px) {
   .nexulesuite_st-form .nexulesuite_st-form__body {
-    box-shadow: 0 4px 28px rgba(15, 23, 42, 0.085) !important;
+    box-shadow: 0 4px 28px rgba(21, 26, 45, 0.085) !important;
   }
 
   .nexulesuite_popup-overlay .nexulesuite_popup__body .nexulesuite_st-form > .nexulesuite_st-form__body,
@@ -1307,20 +1313,20 @@
 
 .nexulesuite_st-form.nexulesuite_st-form--minimal {
   --nexulesuite_st-form-bg: #ffffff !important;
-  --nexulesuite_st-form-text: #1a1a1a !important;
-  --nexulesuite_st-form-field-text: #111111 !important;
+  --nexulesuite_st-form-text: #151a2d !important;
+  --nexulesuite_st-form-field-text: #151a2d !important;
   --nexulesuite_st-form-field-bg: #ffffff !important;
-  --nexulesuite_st-form-placeholder: #737373 !important;
-  --nexulesuite_st-form-field-border-color: #bdbdbd !important;
+  --nexulesuite_st-form-placeholder: #6b7280 !important;
+  --nexulesuite_st-form-field-border-color: #8590a3 !important;
   --nexulesuite_st-form-field-border-style: solid !important;
   --nexulesuite_st-form-field-border-width: 1px !important;
-  --nexulesuite_st-form-field-radius: 2px !important;
+  --nexulesuite_st-form-field-radius: 8px !important;
   /*
    * Do not use !important on --nexulesuite_st-btn / --nexulesuite_st-stepper: the form root sets these
    * inline from the builder (render_form_html); important would override user colors.
    */
-  --nexulesuite_st-btn: #262626;
-  --nexulesuite_st-stepper: #525252;
+  --nexulesuite_st-btn: #151a2d;
+  --nexulesuite_st-stepper: #465063;
   font-family:
     ui-sans-serif,
     system-ui,
@@ -1331,12 +1337,12 @@
     Arial,
     sans-serif !important;
   font-size: 15px !important;
-  color: #1a1a1a !important;
+  color: #151a2d !important;
 }
 
 .nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-form__body {
   background: #ffffff !important;
-  border: 1px solid #e5e5e5 !important;
+  border: 1px solid #e1e5ef !important;
   border-radius: 4px !important;
   box-shadow: none !important;
   padding: clamp(12px, 2.8vw, 22px) !important;
@@ -1386,7 +1392,7 @@
   ) !important;
   /* Group labels sit above radio/checkbox sets; they need to read as the heading of that set. */
   font-weight: 500 !important;
-  color: #404040 !important;
+  color: #323b4e !important;
   letter-spacing: 0 !important;
   margin: 0 0 0 !important;
 }
@@ -1396,13 +1402,13 @@
 }
 
 .nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-consent {
-  color: #525252 !important;
+  color: #465063 !important;
 }
 
 /* A locked choice dims its label too; before, only the native control looked unavailable. */
 .nexulesuite_st-form .nexulesuite_st-option:has(input:disabled),
 .nexulesuite_st-form .nexulesuite_st-consent:has(input:disabled) {
-  color: #8a8a8a !important;
+  color: #8590a3 !important;
   cursor: not-allowed !important;
 }
 .nexulesuite_st-form .nexulesuite_st-option input:disabled,
@@ -1413,16 +1419,16 @@
 .nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-field__help {
   margin: -1px 0 3px 0 !important;
   font-size: 11.5px !important;
-  color: #737373 !important;
+  color: #5b6778 !important;
 }
 
 .nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-req {
-  color: #b91c1c !important;
+  color: #a11f1f !important;
   font-weight: 600 !important;
 }
 
 .nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-float-label {
-  color: #737373 !important;
+  color: #5b6778 !important;
   font-weight: 400 !important;
 }
 
@@ -1438,24 +1444,24 @@
 .nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-float-wrap .nexulesuite_st-input:not(:placeholder-shown) + .nexulesuite_st-float-label,
 .nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-float-wrap .nexulesuite_st-textarea:not(:placeholder-shown) + .nexulesuite_st-float-label,
 .nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-float-wrap--filled .nexulesuite_st-float-label {
-  color: #404040 !important;
-  font-weight: 500 !important;
-  background: var(--nexulesuite_popup-body-bg, var(--nexulesuite_st-form-bg, #ffffff)) !important;
+  color: #151a2d !important;
+  font-weight: 600 !important;
+  background: transparent !important;
 }
 
 .nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-float-wrap:focus-within .nexulesuite_st-float-label,
 .nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-float-wrap .nexulesuite_st-input:focus + .nexulesuite_st-float-label,
 .nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-float-wrap .nexulesuite_st-textarea:focus + .nexulesuite_st-float-label {
-  color: #262626 !important;
+  color: #151a2d !important;
 }
 
 .nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-progress__fill {
-  background: var(--nexulesuite_st-stepper, #404040) !important;
+  background: var(--nexulesuite_st-stepper, #323b4e) !important;
 }
 
 .nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-progress__dot--active,
 .nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-progress__dot--done {
-  background: var(--nexulesuite_st-stepper, #404040) !important;
+  background: var(--nexulesuite_st-stepper, #323b4e) !important;
 }
 
 .nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-input,
@@ -1463,9 +1469,9 @@
 .nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-select {
   padding: var(--nexulesuite_st-field-pad) calc(var(--nexulesuite_st-field-pad) + 2px) !important;
   border-width: var(--nexulesuite_st-form-field-border-width, 1px) !important;
-  border-radius: var(--nexulesuite_st-form-field-radius, 2px) !important;
+  border-radius: var(--nexulesuite_st-form-field-radius, 8px) !important;
   background: #ffffff !important;
-  color: #111111 !important;
+  color: #151a2d !important;
   box-shadow: none !important;
   transition: border-color 0.15s ease !important;
 }
@@ -1523,7 +1529,7 @@
 .nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-input:hover:not(:disabled):not(:focus):not(.nexulesuite_st-input--invalid):not(.nexulesuite_st-input--inline-invalid),
 .nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-textarea:hover:not(:disabled):not(:focus):not(.nexulesuite_st-input--invalid):not(.nexulesuite_st-input--inline-invalid),
 .nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-select:hover:not(:disabled):not(:focus):not(.nexulesuite_st-input--invalid):not(.nexulesuite_st-input--inline-invalid) {
-  border-color: #bdbdbd !important;
+  border-color: #c9d0df !important;
 }
 
 /*
@@ -1533,8 +1539,8 @@
 .nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-input:focus,
 .nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-textarea:focus,
 .nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-select:focus {
-  border-color: var(--nexulesuite_st-btn, #525252) !important;
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--nexulesuite_st-btn, #525252), transparent 78%) !important;
+  border-color: var(--nexulesuite_st-btn, #465063) !important;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--nexulesuite_st-btn, #465063), transparent 78%) !important;
   background: #ffffff !important;
 }
 
@@ -1544,32 +1550,32 @@
 .nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-input.nexulesuite_st-input--inline-invalid:focus,
 .nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-textarea.nexulesuite_st-input--inline-invalid:focus,
 .nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-select.nexulesuite_st-input--inline-invalid:focus {
-  border-color: #be123c !important;
+  border-color: #a11f1f !important;
   box-shadow: 0 0 0 3px rgba(225, 29, 72, 0.28) !important;
 }
 
 .nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-select-btn {
   /* Same box as a text field; the dropdown used to sit 7px shorter than the inputs around it. */
   padding: var(--nexulesuite_st-field-pad) calc(var(--nexulesuite_st-field-pad) + 2px) !important;
-  border-radius: var(--nexulesuite_st-form-field-radius, 2px) !important;
+  border-radius: var(--nexulesuite_st-form-field-radius, 8px) !important;
   border-width: 1px !important;
   background: #ffffff !important;
-  color: #111111 !important;
+  color: #151a2d !important;
   box-shadow: none !important;
 }
 
 .nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-select-btn:focus {
-  border-color: var(--nexulesuite_st-btn, #525252) !important;
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--nexulesuite_st-btn, #525252), transparent 78%) !important;
+  border-color: var(--nexulesuite_st-btn, #465063) !important;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--nexulesuite_st-btn, #465063), transparent 78%) !important;
   background: #ffffff !important;
 }
 
 .nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-select-btn__chev {
-  color: #737373 !important;
+  color: #5b6778 !important;
 }
 
 .nexulesuite_st-select-menu.nexulesuite_st-select-menu--minimal {
-  border: 1px solid #e5e5e5 !important;
+  border: 1px solid #e1e5ef !important;
   border-radius: 3px !important;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.09) !important;
 }
@@ -1579,45 +1585,45 @@
 }
 
 .nexulesuite_st-select-menu.nexulesuite_st-select-menu--minimal .nexulesuite_st-select-opt:hover:not([aria-disabled="true"]) {
-  background: #f5f5f5 !important;
+  background: #f1f3f9 !important;
 }
 
 .nexulesuite_st-select-menu.nexulesuite_st-select-menu--minimal .nexulesuite_st-select-opt[aria-selected="true"] {
-  background: #eeeeee !important;
-  color: #111111 !important;
+  background: #e1e5ef !important;
+  color: #151a2d !important;
   font-weight: 600 !important;
 }
 
 .nexulesuite_st-select-menu.nexulesuite_st-select-menu--minimal .nexulesuite_st-select-opt[aria-selected="true"]::after {
-  color: #404040 !important;
+  color: #323b4e !important;
 }
 
 .nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-file-wrap {
-  border: 1px solid #bdbdbd !important;
+  border: 1px solid #c9d0df !important;
   border-radius: 2px !important;
   background: #ffffff !important;
 }
 
 .nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-file-wrap:focus-within {
-  border-color: var(--nexulesuite_st-btn, #525252) !important;
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--nexulesuite_st-btn, #525252), transparent 78%) !important;
+  border-color: var(--nexulesuite_st-btn, #465063) !important;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--nexulesuite_st-btn, #465063), transparent 78%) !important;
 }
 
 .nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-file-btn {
-  background: #f5f5f5 !important;
-  color: #262626 !important;
-  border-right: 1px solid #e5e5e5 !important;
+  background: #f1f3f9 !important;
+  color: #151a2d !important;
+  border-right: 1px solid #e1e5ef !important;
   font-weight: 600 !important;
 }
 
 .nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-option input[type="radio"],
 .nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-option input[type="checkbox"],
 .nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-consent input[type="checkbox"] {
-  accent-color: var(--nexulesuite_st-btn, #404040) !important;
+  accent-color: var(--nexulesuite_st-btn, #323b4e) !important;
 }
 
 .nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-consent a {
-  color: #262626 !important;
+  color: #151a2d !important;
   text-decoration: underline !important;
 }
 
@@ -1629,7 +1635,7 @@
 
 .nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-btn {
   flex: 0 0 auto !important;
-  border-radius: var(--nexulesuite_st-form-field-radius, 2px) !important;
+  border-radius: var(--nexulesuite_st-form-field-radius, 8px) !important;
   font-weight: 600 !important;
   /* Same height as a text field, so the button closes the column the fields form. */
   padding: 11px 24px !important;
@@ -1638,28 +1644,28 @@
 }
 
 .nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-btn--primary {
-  background: var(--nexulesuite_st-btn, #e8e8e8) !important;
+  background: var(--nexulesuite_st-btn, #e1e5ef) !important;
   border: none !important;
-  border-color: var(--nexulesuite_st-btn, #e8e8e8) !important;
+  border-color: var(--nexulesuite_st-btn, #e1e5ef) !important;
   color: #ffffff !important;
 }
 
 .nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-btn--primary:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--nexulesuite_st-btn, #e8e8e8), #000 15%) !important;
-  border-color: color-mix(in srgb, var(--nexulesuite_st-btn, #e8e8e8), #000 15%) !important;
+  background: color-mix(in srgb, var(--nexulesuite_st-btn, #e1e5ef), #000 15%) !important;
+  border-color: color-mix(in srgb, var(--nexulesuite_st-btn, #e1e5ef), #000 15%) !important;
   transform: none !important;
 }
 
 .nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-btn--secondary {
   background: #ffffff !important;
-  border: 1px solid #d4d4d4 !important;
-  color: #333333 !important;
+  border: 1px solid #c9d0df !important;
+  color: #323b4e !important;
 }
 
 .nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-btn--primary.nexulesuite_st-btn--success {
-  background: #d1fae5 !important;
-  border: 1px solid #86efac !important;
-  color: #065f46 !important;
+  background: #e9f8f1 !important;
+  border: 1px solid #a5dec8 !important;
+  color: #0b7a55 !important;
 }
 
 @media (max-width: 640px) {
@@ -1714,26 +1720,26 @@
 }
 
 .nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-form-result-card--success .nexulesuite_st-form-result-card__icon {
-  background: #ecfdf5 !important;
-  color: #047857 !important;
+  background: #e9f8f1 !important;
+  color: #0b7a55 !important;
 }
 
 .nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-form-result-card--error .nexulesuite_st-form-result-card__icon {
-  background: #fff1f2 !important;
-  color: #be123c !important;
+  background: #fef1f0 !important;
+  color: #a11f1f !important;
 }
 
 .nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-form-result-card__title {
   margin-top: 1rem !important;
   font-size: 1.125rem !important;
   font-weight: 600 !important;
-  color: #1a1a1a !important;
+  color: #151a2d !important;
 }
 
 .nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-form-result-card__message {
   font-size: 0.9375rem !important;
   font-weight: 400 !important;
-  color: #525252 !important;
+  color: #465063 !important;
 }
 
 .nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-form-result-card__dismiss {
@@ -1742,16 +1748,16 @@
   min-height: 44px !important;
   margin: 1.25rem auto 1.5rem !important;
   padding: 11px 24px !important;
-  border: 1px solid #d4d4d4 !important;
-  border-radius: var(--nexulesuite_st-form-field-radius, 2px) !important;
+  border: 1px solid #c9d0df !important;
+  border-radius: var(--nexulesuite_st-form-field-radius, 8px) !important;
   background: #ffffff !important;
-  color: #262626 !important;
+  color: #151a2d !important;
   font-size: 0.9375rem !important;
   font-weight: 600 !important;
 }
 
 .nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-form-result-card__dismiss:hover {
-  background: #f5f5f5 !important;
+  background: #f1f3f9 !important;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1768,4 +1774,591 @@
 /* reCAPTCHA v3: invisible score — placeholder div hidden; badge is global */
 .nexulesuite_st-form .nexulesuite_st-captcha--recaptcha-v3 {
   display: none;
+}
+
+/* =============================================================
+   UI Kit layer
+   Form look from the Nexus UI Kit: 44px controls, labels above the control,
+   numbered steps, dashed upload box, 44px stars. The button and step colours,
+   text sizes and gaps chosen in the builder still come from its properties.
+   ============================================================= */
+.nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-form__body {
+  border: 1px solid #e1e5ef !important;
+  border-radius: 12px !important;
+  padding: clamp(16px, 6cqi, 28px) !important;
+  box-shadow: 0 1px 2px rgba(21, 26, 45, 0.06) !important;
+}
+
+/* Steps: numbered circles joined by lines */
+.nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-progress {
+  margin: 0 0 18px !important;
+}
+.nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-progress__track {
+  display: none !important;
+}
+.nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-progress__dots {
+  margin: 0 !important;
+  padding: 0 !important;
+  gap: 10px !important;
+}
+.nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-progress__dot {
+  display: flex !important;
+  flex: 1 1 0% !important;
+  align-items: center !important;
+  gap: 10px !important;
+  width: auto !important;
+  height: 28px !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  opacity: 1 !important;
+  transform: none !important;
+}
+.nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-progress__dot:last-child {
+  flex: 0 0 auto !important;
+}
+.nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-progress__dot:not(:last-child)::after {
+  content: "" !important;
+  flex: 1 1 auto !important;
+  height: 2px !important;
+  background: #c9d0df !important;
+}
+.nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-progress__dot--done:not(:last-child)::after {
+  background: var(--nexulesuite_st-stepper, #3b3fd8) !important;
+}
+.nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-progress__num {
+  display: flex !important;
+  flex: 0 0 28px !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 28px !important;
+  height: 28px !important;
+  border: 2px solid #8590a3 !important;
+  border-radius: 50% !important;
+  background: #ffffff !important;
+  color: #465063 !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  line-height: 1 !important;
+}
+.nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-progress__dot--active .nexulesuite_st-progress__num,
+.nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-progress__dot--done .nexulesuite_st-progress__num {
+  border-color: var(--nexulesuite_st-stepper, #3b3fd8) !important;
+  background: var(--nexulesuite_st-stepper, #3b3fd8) !important;
+  color: #ffffff !important;
+}
+.nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-progress__dot--done .nexulesuite_st-progress__num {
+  font-size: 0 !important;
+}
+.nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-progress__dot--done .nexulesuite_st-progress__num::before {
+  content: "" !important;
+  width: 5px !important;
+  height: 10px !important;
+  margin-top: -3px !important;
+  border: solid currentColor !important;
+  border-width: 0 2px 2px 0 !important;
+  transform: rotate(45deg) !important;
+}
+.nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-step__heading {
+  margin: 0 0 18px !important;
+  padding: 0 !important;
+  color: var(--nexulesuite_st-form-text, #151a2d) !important;
+  font-family: inherit !important;
+  font-size: 22px !important;
+  font-weight: 600 !important;
+  line-height: 1.3 !important;
+  letter-spacing: normal !important;
+}
+
+/* Labels: always above the control */
+.nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-field__label,
+.nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-float-wrap .nexulesuite_st-float-label.nexulesuite_st-float-label {
+  position: static !important;
+  max-width: none !important;
+  padding: 0 !important;
+  background: transparent !important;
+  transform: none !important;
+  color: var(--nexulesuite_st-form-text, #151a2d) !important;
+  font-size: var(--nexulesuite_st-form-label-font-size, 13px) !important;
+  font-weight: 600 !important;
+  line-height: 1.4 !important;
+  pointer-events: auto !important;
+  white-space: normal !important;
+}
+.nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-float-wrap {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: var(--nexulesuite_st-form-label-spacing, 6px) !important;
+}
+.nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-float-wrap .nexulesuite_st-float-label {
+  order: -1 !important;
+}
+.nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-float-wrap .nexulesuite_st-input::placeholder,
+.nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-float-wrap .nexulesuite_st-textarea::placeholder {
+  color: var(--nexulesuite_st-form-placeholder, #6b7280) !important;
+  font-size: var(--nexulesuite_st-form-placeholder-font-size, 16px) !important;
+  opacity: 1 !important;
+}
+.nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-field__help {
+  color: #5b6778 !important;
+  font-size: 13px !important;
+}
+
+/* Controls */
+.nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-field:not(.nexulesuite_st-field--custom-appearance) .nexulesuite_st-input:not([type="file"]):not([type="range"]),
+.nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-field:not(.nexulesuite_st-field--custom-appearance) .nexulesuite_st-textarea,
+.nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-field:not(.nexulesuite_st-field--custom-appearance) .nexulesuite_st-select-btn {
+  min-height: 44px !important;
+  padding: calc(var(--nexulesuite_st-form-field-padding, 12px) - 3px) calc(var(--nexulesuite_st-form-field-padding, 12px) + 1px) !important;
+  font-size: var(--nexulesuite_st-form-field-font-size, 16px) !important;
+}
+.nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-field .nexulesuite_st-textarea.nexulesuite_st-textarea {
+  min-height: 118px !important;
+}
+.nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-field .nexulesuite_st-input:focus,
+.nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-field .nexulesuite_st-textarea:focus,
+.nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-field .nexulesuite_st-select-btn:focus,
+.nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-file-wrap:focus-within {
+  border-color: var(--nexulesuite_st-btn, #3b3fd8) !important;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--nexulesuite_st-btn, #3b3fd8), transparent 70%) !important;
+}
+.nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-field .nexulesuite_st-input--invalid,
+.nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-field .nexulesuite_st-input--inline-invalid {
+  border-color: #c22a2a !important;
+  background: #fef1f0 !important;
+  box-shadow: none !important;
+}
+.nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-field .nexulesuite_st-input--invalid:focus,
+.nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-field .nexulesuite_st-input--inline-invalid:focus {
+  border-color: #c22a2a !important;
+  box-shadow: 0 0 0 3px rgba(194, 42, 42, 0.25) !important;
+}
+.nexulesuite_st-select-menu.nexulesuite_st-select-menu--minimal {
+  border-radius: 8px !important;
+  box-shadow: 0 8px 24px rgba(21, 26, 45, 0.12), 0 2px 6px rgba(21, 26, 45, 0.06) !important;
+}
+.nexulesuite_st-select-menu.nexulesuite_st-select-menu--minimal .nexulesuite_st-select-opt {
+  min-height: 44px !important;
+  padding: 11px 30px 11px 10px !important;
+  font-size: 16px !important;
+}
+.nexulesuite_st-select-menu.nexulesuite_st-select-menu--minimal .nexulesuite_st-select-opt[aria-selected="true"] {
+  background: #eef0fe !important;
+}
+
+.nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-field .nexulesuite_st-field__error {
+  margin: 0 !important;
+  padding: 0 !important;
+  color: #c22a2a !important;
+  font-size: 13px !important;
+  font-weight: 500 !important;
+  line-height: 1.4 !important;
+}
+.nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-field .nexulesuite_st-input[aria-invalid="true"]:not([type="file"]),
+.nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-field .nexulesuite_st-textarea[aria-invalid="true"] {
+  border-color: #c22a2a !important;
+  background: #fef1f0 !important;
+}
+
+/* Upload */
+.nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-file-wrap {
+  flex-direction: column !important;
+  justify-content: center !important;
+  gap: 4px !important;
+  min-height: 96px !important;
+  padding: 16px !important;
+  border: 1px dashed var(--nexulesuite_st-form-field-border-color, #8590a3) !important;
+  border-radius: var(--nexulesuite_st-form-field-radius, 8px) !important;
+  background: #f8f9fc !important;
+  text-align: center !important;
+}
+.nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-file-btn {
+  padding: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+  color: var(--nexulesuite_st-btn, #3b3fd8) !important;
+}
+.nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-file-name {
+  flex: 0 0 auto !important;
+  max-width: 100% !important;
+  padding: 0 !important;
+  color: #151a2d !important;
+  font-size: 14px !important;
+  font-weight: 600 !important;
+}
+
+.nexulesuite_st-form .nexulesuite_st-file-hint {
+  margin: 0 !important;
+  padding: 0 !important;
+  color: #5b6778 !important;
+  font-size: 13px !important;
+  line-height: 1.4 !important;
+}
+.nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-file-name {
+  white-space: normal !important;
+  overflow-wrap: anywhere !important;
+}
+.nexulesuite_st-form .nexulesuite_st-file-wrap:has(input[aria-invalid="true"]) {
+  border-color: #c22a2a !important;
+  background: #fef1f0 !important;
+}
+
+/* Rating */
+.nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-rating {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  gap: 4px !important;
+}
+.nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-rating__star {
+  position: relative !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 44px !important;
+  height: 44px !important;
+  margin: 0 !important;
+  border-radius: 8px !important;
+  color: #8590a3 !important;
+  cursor: pointer !important;
+}
+.nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-rating__star input {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  margin: 0 !important;
+  opacity: 0 !important;
+  cursor: pointer !important;
+}
+.nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-rating__star svg {
+  width: 26px !important;
+  height: 26px !important;
+  fill: none !important;
+  stroke: currentColor !important;
+  stroke-width: 1.75 !important;
+  stroke-linejoin: round !important;
+}
+.nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-rating__star:has(input:checked),
+.nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-rating__star:has(~ .nexulesuite_st-rating__star input:checked) {
+  color: #c26a00 !important;
+}
+.nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-rating__star:has(input:checked) svg,
+.nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-rating__star:has(~ .nexulesuite_st-rating__star input:checked) svg {
+  fill: #f0a93b !important;
+}
+.nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-rating__star:has(input:focus-visible) {
+  outline: 2px solid var(--nexulesuite_st-btn, #3b3fd8) !important;
+  outline-offset: -2px !important;
+}
+.nexulesuite_st-form .nexulesuite_st-sr {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  overflow: hidden !important;
+  clip-path: inset(50%) !important;
+  white-space: nowrap !important;
+}
+
+/* Choices and consent */
+.nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-option,
+.nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-consent {
+  align-items: center !important;
+  min-height: 44px !important;
+  gap: 10px !important;
+  color: var(--nexulesuite_st-form-text, #151a2d) !important;
+  font-size: 14px !important;
+}
+.nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-options {
+  gap: 0 !important;
+}
+.nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-options--inline {
+  gap: 0 20px !important;
+}
+.nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-option input,
+.nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-consent input[type="checkbox"] {
+  width: 18px !important;
+  height: 18px !important;
+  margin: 0 !important;
+}
+.nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-consent a {
+  color: var(--nexulesuite_st-btn, #3b3fd8) !important;
+}
+
+/* Actions: Back on the left, Continue on the right */
+.nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-actions {
+  gap: 10px !important;
+  margin-top: 18px !important;
+}
+.nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-actions:not([data-single]) {
+  justify-content: space-between !important;
+}
+.nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-btn {
+  min-height: 44px !important;
+  padding: 9px 20px !important;
+  font-size: 16px !important;
+}
+.nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-btn--secondary:hover:not(:disabled) {
+  background: #f8f9fc !important;
+}
+
+/* After sending */
+.nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-form-result-card .nexulesuite_st-form-result-card__icon.nexulesuite_st-form-result-card__icon {
+  width: 44px !important;
+  height: 44px !important;
+  background: transparent !important;
+}
+.nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-form-result-card__icon svg {
+  width: 44px !important;
+  height: 44px !important;
+}
+.nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-form-result-card__title {
+  margin-top: 12px !important;
+  font-size: 22px !important;
+}
+.nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-form-result-card__message {
+  color: #5b6778 !important;
+  font-size: 16px !important;
+}
+
+/* ── Builder styling ──────────────────────────────────────────
+   Each rule is switched on by a class the form only gets when its value was changed in the
+   builder (form_style_overrides() in class-shortcodes.php); stock forms match none of them. */
+.nexulesuite_st-form.nexulesuite_st-form--minimal.nls-label-family .nexulesuite_st-field__label.nexulesuite_st-field__label.nexulesuite_st-field__label.nexulesuite_st-field__label,
+.nexulesuite_st-form.nexulesuite_st-form--minimal.nls-label-family .nexulesuite_st-float-label.nexulesuite_st-float-label.nexulesuite_st-float-label.nexulesuite_st-float-label {
+  font-family: var(--nls-label-family) !important;
+}
+.nexulesuite_st-form.nexulesuite_st-form--minimal.nls-label-weight .nexulesuite_st-field__label.nexulesuite_st-field__label.nexulesuite_st-field__label.nexulesuite_st-field__label,
+.nexulesuite_st-form.nexulesuite_st-form--minimal.nls-label-weight .nexulesuite_st-float-label.nexulesuite_st-float-label.nexulesuite_st-float-label.nexulesuite_st-float-label {
+  font-weight: var(--nls-label-weight) !important;
+}
+.nexulesuite_st-form.nexulesuite_st-form--minimal.nls-label-line .nexulesuite_st-field__label.nexulesuite_st-field__label.nexulesuite_st-field__label.nexulesuite_st-field__label,
+.nexulesuite_st-form.nexulesuite_st-form--minimal.nls-label-line .nexulesuite_st-float-label.nexulesuite_st-float-label.nexulesuite_st-float-label.nexulesuite_st-float-label {
+  line-height: var(--nls-label-line) !important;
+}
+.nexulesuite_st-form.nexulesuite_st-form--minimal.nls-label-color .nexulesuite_st-field__label.nexulesuite_st-field__label.nexulesuite_st-field__label.nexulesuite_st-field__label,
+.nexulesuite_st-form.nexulesuite_st-form--minimal.nls-label-color .nexulesuite_st-float-label.nexulesuite_st-float-label.nexulesuite_st-float-label.nexulesuite_st-float-label {
+  color: var(--nls-label-color) !important;
+}
+.nexulesuite_st-form.nexulesuite_st-form--minimal.nls-placeholder-family .nexulesuite_st-input.nexulesuite_st-input.nexulesuite_st-input.nexulesuite_st-input::placeholder,
+.nexulesuite_st-form.nexulesuite_st-form--minimal.nls-placeholder-family .nexulesuite_st-textarea.nexulesuite_st-textarea.nexulesuite_st-textarea.nexulesuite_st-textarea::placeholder {
+  font-family: var(--nls-placeholder-family) !important;
+}
+.nexulesuite_st-form.nexulesuite_st-form--minimal.nls-placeholder-weight .nexulesuite_st-input.nexulesuite_st-input.nexulesuite_st-input.nexulesuite_st-input::placeholder,
+.nexulesuite_st-form.nexulesuite_st-form--minimal.nls-placeholder-weight .nexulesuite_st-textarea.nexulesuite_st-textarea.nexulesuite_st-textarea.nexulesuite_st-textarea::placeholder {
+  font-weight: var(--nls-placeholder-weight) !important;
+}
+.nexulesuite_st-form.nexulesuite_st-form--minimal.nls-placeholder-line .nexulesuite_st-input.nexulesuite_st-input.nexulesuite_st-input.nexulesuite_st-input::placeholder,
+.nexulesuite_st-form.nexulesuite_st-form--minimal.nls-placeholder-line .nexulesuite_st-textarea.nexulesuite_st-textarea.nexulesuite_st-textarea.nexulesuite_st-textarea::placeholder {
+  line-height: var(--nls-placeholder-line) !important;
+}
+.nexulesuite_st-form.nexulesuite_st-form--minimal.nls-placeholder-color .nexulesuite_st-input.nexulesuite_st-input.nexulesuite_st-input.nexulesuite_st-input::placeholder,
+.nexulesuite_st-form.nexulesuite_st-form--minimal.nls-placeholder-color .nexulesuite_st-textarea.nexulesuite_st-textarea.nexulesuite_st-textarea.nexulesuite_st-textarea::placeholder {
+  color: var(--nls-placeholder-color) !important;
+}
+.nexulesuite_st-form.nexulesuite_st-form--minimal.nls-input-family .nexulesuite_st-input.nexulesuite_st-input.nexulesuite_st-input.nexulesuite_st-input,
+.nexulesuite_st-form.nexulesuite_st-form--minimal.nls-input-family .nexulesuite_st-textarea.nexulesuite_st-textarea.nexulesuite_st-textarea.nexulesuite_st-textarea,
+.nexulesuite_st-form.nexulesuite_st-form--minimal.nls-input-family .nexulesuite_st-select-btn.nexulesuite_st-select-btn.nexulesuite_st-select-btn.nexulesuite_st-select-btn {
+  font-family: var(--nls-input-family) !important;
+}
+.nexulesuite_st-form.nexulesuite_st-form--minimal.nls-input-weight .nexulesuite_st-field:not(.nexulesuite_st-field--custom-appearance) .nexulesuite_st-input.nexulesuite_st-input.nexulesuite_st-input.nexulesuite_st-input,
+.nexulesuite_st-form.nexulesuite_st-form--minimal.nls-input-weight .nexulesuite_st-field:not(.nexulesuite_st-field--custom-appearance) .nexulesuite_st-textarea.nexulesuite_st-textarea.nexulesuite_st-textarea.nexulesuite_st-textarea,
+.nexulesuite_st-form.nexulesuite_st-form--minimal.nls-input-weight .nexulesuite_st-field:not(.nexulesuite_st-field--custom-appearance) .nexulesuite_st-select-btn.nexulesuite_st-select-btn.nexulesuite_st-select-btn.nexulesuite_st-select-btn {
+  font-weight: var(--nls-input-weight) !important;
+}
+.nexulesuite_st-form.nexulesuite_st-form--minimal.nls-input-line .nexulesuite_st-input.nexulesuite_st-input.nexulesuite_st-input.nexulesuite_st-input,
+.nexulesuite_st-form.nexulesuite_st-form--minimal.nls-input-line .nexulesuite_st-textarea.nexulesuite_st-textarea.nexulesuite_st-textarea.nexulesuite_st-textarea,
+.nexulesuite_st-form.nexulesuite_st-form--minimal.nls-input-line .nexulesuite_st-select-btn.nexulesuite_st-select-btn.nexulesuite_st-select-btn.nexulesuite_st-select-btn {
+  line-height: var(--nls-input-line) !important;
+}
+.nexulesuite_st-form.nexulesuite_st-form--minimal.nls-desc-family .nexulesuite_st-field__help.nexulesuite_st-field__help.nexulesuite_st-field__help.nexulesuite_st-field__help,
+.nexulesuite_st-form.nexulesuite_st-form--minimal.nls-desc-family .nexulesuite_st-file-hint.nexulesuite_st-file-hint.nexulesuite_st-file-hint.nexulesuite_st-file-hint {
+  font-family: var(--nls-desc-family) !important;
+}
+.nexulesuite_st-form.nexulesuite_st-form--minimal.nls-desc-weight .nexulesuite_st-field__help.nexulesuite_st-field__help.nexulesuite_st-field__help.nexulesuite_st-field__help,
+.nexulesuite_st-form.nexulesuite_st-form--minimal.nls-desc-weight .nexulesuite_st-file-hint.nexulesuite_st-file-hint.nexulesuite_st-file-hint.nexulesuite_st-file-hint {
+  font-weight: var(--nls-desc-weight) !important;
+}
+.nexulesuite_st-form.nexulesuite_st-form--minimal.nls-desc-line .nexulesuite_st-field__help.nexulesuite_st-field__help.nexulesuite_st-field__help.nexulesuite_st-field__help,
+.nexulesuite_st-form.nexulesuite_st-form--minimal.nls-desc-line .nexulesuite_st-file-hint.nexulesuite_st-file-hint.nexulesuite_st-file-hint.nexulesuite_st-file-hint {
+  line-height: var(--nls-desc-line) !important;
+}
+.nexulesuite_st-form.nexulesuite_st-form--minimal.nls-desc-size .nexulesuite_st-field__help.nexulesuite_st-field__help.nexulesuite_st-field__help.nexulesuite_st-field__help,
+.nexulesuite_st-form.nexulesuite_st-form--minimal.nls-desc-size .nexulesuite_st-file-hint.nexulesuite_st-file-hint.nexulesuite_st-file-hint.nexulesuite_st-file-hint {
+  font-size: var(--nls-desc-size) !important;
+}
+.nexulesuite_st-form.nexulesuite_st-form--minimal.nls-desc-color .nexulesuite_st-field__help.nexulesuite_st-field__help.nexulesuite_st-field__help.nexulesuite_st-field__help,
+.nexulesuite_st-form.nexulesuite_st-form--minimal.nls-desc-color .nexulesuite_st-file-hint.nexulesuite_st-file-hint.nexulesuite_st-file-hint.nexulesuite_st-file-hint {
+  color: var(--nls-desc-color) !important;
+}
+.nexulesuite_st-form.nexulesuite_st-form--minimal.nls-error-family .nexulesuite_st-field__error.nexulesuite_st-field__error.nexulesuite_st-field__error.nexulesuite_st-field__error,
+.nexulesuite_st-form.nexulesuite_st-form--minimal.nls-error-family .nexulesuite_st-form-result-card--error .nexulesuite_st-form-result-card__message.nexulesuite_st-form-result-card__message.nexulesuite_st-form-result-card__message.nexulesuite_st-form-result-card__message {
+  font-family: var(--nls-error-family) !important;
+}
+.nexulesuite_st-form.nexulesuite_st-form--minimal.nls-error-weight .nexulesuite_st-field__error.nexulesuite_st-field__error.nexulesuite_st-field__error.nexulesuite_st-field__error,
+.nexulesuite_st-form.nexulesuite_st-form--minimal.nls-error-weight .nexulesuite_st-form-result-card--error .nexulesuite_st-form-result-card__message.nexulesuite_st-form-result-card__message.nexulesuite_st-form-result-card__message.nexulesuite_st-form-result-card__message {
+  font-weight: var(--nls-error-weight) !important;
+}
+.nexulesuite_st-form.nexulesuite_st-form--minimal.nls-error-line .nexulesuite_st-field__error.nexulesuite_st-field__error.nexulesuite_st-field__error.nexulesuite_st-field__error,
+.nexulesuite_st-form.nexulesuite_st-form--minimal.nls-error-line .nexulesuite_st-form-result-card--error .nexulesuite_st-form-result-card__message.nexulesuite_st-form-result-card__message.nexulesuite_st-form-result-card__message.nexulesuite_st-form-result-card__message {
+  line-height: var(--nls-error-line) !important;
+}
+.nexulesuite_st-form.nexulesuite_st-form--minimal.nls-error-size .nexulesuite_st-field__error.nexulesuite_st-field__error.nexulesuite_st-field__error.nexulesuite_st-field__error,
+.nexulesuite_st-form.nexulesuite_st-form--minimal.nls-error-size .nexulesuite_st-form-result-card--error .nexulesuite_st-form-result-card__message.nexulesuite_st-form-result-card__message.nexulesuite_st-form-result-card__message.nexulesuite_st-form-result-card__message {
+  font-size: var(--nls-error-size) !important;
+}
+.nexulesuite_st-form.nexulesuite_st-form--minimal.nls-error-color .nexulesuite_st-field__error.nexulesuite_st-field__error.nexulesuite_st-field__error.nexulesuite_st-field__error,
+.nexulesuite_st-form.nexulesuite_st-form--minimal.nls-error-color .nexulesuite_st-form-result-card--error .nexulesuite_st-form-result-card__message.nexulesuite_st-form-result-card__message.nexulesuite_st-form-result-card__message.nexulesuite_st-form-result-card__message {
+  color: var(--nls-error-color) !important;
+}
+.nexulesuite_st-form.nexulesuite_st-form--minimal.nls-success-family .nexulesuite_st-form-result-card--success .nexulesuite_st-form-result-card__message.nexulesuite_st-form-result-card__message.nexulesuite_st-form-result-card__message.nexulesuite_st-form-result-card__message {
+  font-family: var(--nls-success-family) !important;
+}
+.nexulesuite_st-form.nexulesuite_st-form--minimal.nls-success-weight .nexulesuite_st-form-result-card--success .nexulesuite_st-form-result-card__message.nexulesuite_st-form-result-card__message.nexulesuite_st-form-result-card__message.nexulesuite_st-form-result-card__message {
+  font-weight: var(--nls-success-weight) !important;
+}
+.nexulesuite_st-form.nexulesuite_st-form--minimal.nls-success-line .nexulesuite_st-form-result-card--success .nexulesuite_st-form-result-card__message.nexulesuite_st-form-result-card__message.nexulesuite_st-form-result-card__message.nexulesuite_st-form-result-card__message {
+  line-height: var(--nls-success-line) !important;
+}
+.nexulesuite_st-form.nexulesuite_st-form--minimal.nls-success-size .nexulesuite_st-form-result-card--success .nexulesuite_st-form-result-card__message.nexulesuite_st-form-result-card__message.nexulesuite_st-form-result-card__message.nexulesuite_st-form-result-card__message {
+  font-size: var(--nls-success-size) !important;
+}
+.nexulesuite_st-form.nexulesuite_st-form--minimal.nls-success-color .nexulesuite_st-form-result-card--success .nexulesuite_st-form-result-card__message.nexulesuite_st-form-result-card__message.nexulesuite_st-form-result-card__message.nexulesuite_st-form-result-card__message {
+  color: var(--nls-success-color) !important;
+}
+.nexulesuite_st-form.nexulesuite_st-form--minimal.nls-focus-color .nexulesuite_st-input.nexulesuite_st-input.nexulesuite_st-input.nexulesuite_st-input:focus,
+.nexulesuite_st-form.nexulesuite_st-form--minimal.nls-focus-color .nexulesuite_st-textarea.nexulesuite_st-textarea.nexulesuite_st-textarea.nexulesuite_st-textarea:focus,
+.nexulesuite_st-form.nexulesuite_st-form--minimal.nls-focus-color .nexulesuite_st-select-btn.nexulesuite_st-select-btn.nexulesuite_st-select-btn.nexulesuite_st-select-btn:focus {
+  border-color: var(--nls-focus-color) !important;
+}
+.nexulesuite_st-form.nexulesuite_st-form--minimal.nls-invalid-color .nexulesuite_st-input.nexulesuite_st-input.nexulesuite_st-input.nexulesuite_st-input[aria-invalid="true"],
+.nexulesuite_st-form.nexulesuite_st-form--minimal.nls-invalid-color .nexulesuite_st-textarea.nexulesuite_st-textarea.nexulesuite_st-textarea.nexulesuite_st-textarea[aria-invalid="true"],
+.nexulesuite_st-form.nexulesuite_st-form--minimal.nls-invalid-color .nexulesuite_st-select-btn.nexulesuite_st-select-btn.nexulesuite_st-select-btn.nexulesuite_st-select-btn[aria-invalid="true"] {
+  border-color: var(--nls-invalid-color) !important;
+}
+.nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-field.nls-own-size {
+  --nexulesuite_st-fs-field: var(--nexulesuite_st-field-font-size) !important;
+}
+.nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-field.nls-own-size .nexulesuite_st-input.nexulesuite_st-input.nexulesuite_st-input,
+.nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-field.nls-own-size .nexulesuite_st-textarea.nexulesuite_st-textarea.nexulesuite_st-textarea {
+  font-size: var(--nexulesuite_st-field-font-size) !important;
+}
+@media (max-width: 1024px) {
+  .nexulesuite_st-form.nexulesuite_st-form--minimal.nls-d-label { --nexulesuite_st-form-label-font-size: var(--nls-d-label-t) !important; }
+  .nexulesuite_st-form.nexulesuite_st-form--minimal.nls-d-placeholder { --nexulesuite_st-form-placeholder-font-size: var(--nls-d-placeholder-t) !important; }
+  .nexulesuite_st-form.nexulesuite_st-form--minimal.nls-d-input { --nexulesuite_st-form-field-font-size: var(--nls-d-input-t) !important; }
+  .nexulesuite_st-form.nexulesuite_st-form--minimal.nls-d-row { --nexulesuite_st-form-field-gap: var(--nls-d-row-t) !important; }
+  .nexulesuite_st-form.nexulesuite_st-form--minimal.nls-d-column { --nexulesuite_st-form-column-gap: var(--nls-d-column-t) !important; }
+  .nexulesuite_st-form.nexulesuite_st-form--minimal.nls-d-spacing { --nexulesuite_st-form-label-spacing: var(--nls-d-spacing-t) !important; }
+  .nexulesuite_st-form.nexulesuite_st-form--minimal.nls-d-padding { --nexulesuite_st-form-field-padding: var(--nls-d-padding-t) !important; }
+  .nexulesuite_st-form.nexulesuite_st-form--minimal.nls-d-padding .nexulesuite_st-field.nls-follow-padding { --nexulesuite_st-field-inner-pad: var(--nls-d-padding-t) !important; --nexulesuite_st-field-inner-pad-x: var(--nls-d-padding-t) !important; }
+  .nexulesuite_st-form.nexulesuite_st-form--minimal.nls-d-borderradius { --nexulesuite_st-form-field-radius: var(--nls-d-borderradius-t) !important; }
+  .nexulesuite_st-form.nexulesuite_st-form--minimal.nls-d-borderradius .nexulesuite_st-field.nls-follow-borderradius { --nexulesuite_st-form-field-radius: var(--nls-d-borderradius-t) !important; }
+  .nexulesuite_st-form.nexulesuite_st-form--minimal.nls-d-borderwidth { --nexulesuite_st-form-field-border-width: var(--nls-d-borderwidth-t) !important; }
+  .nexulesuite_st-form.nexulesuite_st-form--minimal.nls-d-borderwidth .nexulesuite_st-field.nls-follow-borderwidth { --nexulesuite_st-form-field-border-width: var(--nls-d-borderwidth-t) !important; }
+  .nexulesuite_st-form.nexulesuite_st-form--minimal.nls-d-desc .nexulesuite_st-field__help.nexulesuite_st-field__help.nexulesuite_st-field__help.nexulesuite_st-field__help,
+  .nexulesuite_st-form.nexulesuite_st-form--minimal.nls-d-desc .nexulesuite_st-file-hint.nexulesuite_st-file-hint.nexulesuite_st-file-hint.nexulesuite_st-file-hint { font-size: var(--nls-d-desc-t) !important; }
+  .nexulesuite_st-form.nexulesuite_st-form--minimal.nls-d-error .nexulesuite_st-field__error.nexulesuite_st-field__error.nexulesuite_st-field__error.nexulesuite_st-field__error,
+  .nexulesuite_st-form.nexulesuite_st-form--minimal.nls-d-error .nexulesuite_st-form-result-card--error .nexulesuite_st-form-result-card__message.nexulesuite_st-form-result-card__message.nexulesuite_st-form-result-card__message.nexulesuite_st-form-result-card__message { font-size: var(--nls-d-error-t) !important; }
+  .nexulesuite_st-form.nexulesuite_st-form--minimal.nls-d-success .nexulesuite_st-form-result-card--success .nexulesuite_st-form-result-card__message.nexulesuite_st-form-result-card__message.nexulesuite_st-form-result-card__message.nexulesuite_st-form-result-card__message { font-size: var(--nls-d-success-t) !important; }
+}
+@media (max-width: 640px) {
+  .nexulesuite_st-form.nexulesuite_st-form--minimal.nls-d-label { --nexulesuite_st-form-label-font-size: var(--nls-d-label-m) !important; }
+  .nexulesuite_st-form.nexulesuite_st-form--minimal.nls-d-placeholder { --nexulesuite_st-form-placeholder-font-size: var(--nls-d-placeholder-m) !important; }
+  .nexulesuite_st-form.nexulesuite_st-form--minimal.nls-d-input { --nexulesuite_st-form-field-font-size: var(--nls-d-input-m) !important; }
+  .nexulesuite_st-form.nexulesuite_st-form--minimal.nls-d-row { --nexulesuite_st-form-field-gap: var(--nls-d-row-m) !important; }
+  .nexulesuite_st-form.nexulesuite_st-form--minimal.nls-d-column { --nexulesuite_st-form-column-gap: var(--nls-d-column-m) !important; }
+  .nexulesuite_st-form.nexulesuite_st-form--minimal.nls-d-spacing { --nexulesuite_st-form-label-spacing: var(--nls-d-spacing-m) !important; }
+  .nexulesuite_st-form.nexulesuite_st-form--minimal.nls-d-padding { --nexulesuite_st-form-field-padding: var(--nls-d-padding-m) !important; }
+  .nexulesuite_st-form.nexulesuite_st-form--minimal.nls-d-padding .nexulesuite_st-field.nls-follow-padding { --nexulesuite_st-field-inner-pad: var(--nls-d-padding-m) !important; --nexulesuite_st-field-inner-pad-x: var(--nls-d-padding-m) !important; }
+  .nexulesuite_st-form.nexulesuite_st-form--minimal.nls-d-borderradius { --nexulesuite_st-form-field-radius: var(--nls-d-borderradius-m) !important; }
+  .nexulesuite_st-form.nexulesuite_st-form--minimal.nls-d-borderradius .nexulesuite_st-field.nls-follow-borderradius { --nexulesuite_st-form-field-radius: var(--nls-d-borderradius-m) !important; }
+  .nexulesuite_st-form.nexulesuite_st-form--minimal.nls-d-borderwidth { --nexulesuite_st-form-field-border-width: var(--nls-d-borderwidth-m) !important; }
+  .nexulesuite_st-form.nexulesuite_st-form--minimal.nls-d-borderwidth .nexulesuite_st-field.nls-follow-borderwidth { --nexulesuite_st-form-field-border-width: var(--nls-d-borderwidth-m) !important; }
+  .nexulesuite_st-form.nexulesuite_st-form--minimal.nls-d-desc .nexulesuite_st-field__help.nexulesuite_st-field__help.nexulesuite_st-field__help.nexulesuite_st-field__help,
+  .nexulesuite_st-form.nexulesuite_st-form--minimal.nls-d-desc .nexulesuite_st-file-hint.nexulesuite_st-file-hint.nexulesuite_st-file-hint.nexulesuite_st-file-hint { font-size: var(--nls-d-desc-m) !important; }
+  .nexulesuite_st-form.nexulesuite_st-form--minimal.nls-d-error .nexulesuite_st-field__error.nexulesuite_st-field__error.nexulesuite_st-field__error.nexulesuite_st-field__error,
+  .nexulesuite_st-form.nexulesuite_st-form--minimal.nls-d-error .nexulesuite_st-form-result-card--error .nexulesuite_st-form-result-card__message.nexulesuite_st-form-result-card__message.nexulesuite_st-form-result-card__message.nexulesuite_st-form-result-card__message { font-size: var(--nls-d-error-m) !important; }
+  .nexulesuite_st-form.nexulesuite_st-form--minimal.nls-d-success .nexulesuite_st-form-result-card--success .nexulesuite_st-form-result-card__message.nexulesuite_st-form-result-card__message.nexulesuite_st-form-result-card__message.nexulesuite_st-form-result-card__message { font-size: var(--nls-d-success-m) !important; }
+}
+/* One column at or below the chosen width: the minimum column width turns huge there, so only one fits. */
+.nexulesuite_st-form.nexulesuite_st-form--minimal.nls-stack-at .nexulesuite_st-layout.nexulesuite_st-layout--cols-2.nexulesuite_st-layout--cols-2.nexulesuite_st-layout--cols-2 {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, max(calc((100% - var(--nexulesuite_st-col-gap) * 1) / 2 - 0.5px), calc((var(--nls-stack-at) - 100%) * 999))), 1fr)) !important;
+}
+.nexulesuite_st-form.nexulesuite_st-form--minimal.nls-stack-never .nexulesuite_st-layout.nexulesuite_st-layout--cols-2.nexulesuite_st-layout--cols-2.nexulesuite_st-layout--cols-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+}
+.nexulesuite_st-form.nexulesuite_st-form--minimal.nls-stack-at .nexulesuite_st-layout.nexulesuite_st-layout--cols-3.nexulesuite_st-layout--cols-3.nexulesuite_st-layout--cols-3 {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, max(calc((100% - var(--nexulesuite_st-col-gap) * 2) / 3 - 0.5px), calc((var(--nls-stack-at) - 100%) * 999))), 1fr)) !important;
+}
+.nexulesuite_st-form.nexulesuite_st-form--minimal.nls-stack-never .nexulesuite_st-layout.nexulesuite_st-layout--cols-3.nexulesuite_st-layout--cols-3.nexulesuite_st-layout--cols-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+}
+.nexulesuite_st-form.nexulesuite_st-form--minimal.nls-stack-at .nexulesuite_st-layout.nexulesuite_st-layout--cols-4.nexulesuite_st-layout--cols-4.nexulesuite_st-layout--cols-4 {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, max(calc((100% - var(--nexulesuite_st-col-gap) * 3) / 4 - 0.5px), calc((var(--nls-stack-at) - 100%) * 999))), 1fr)) !important;
+}
+.nexulesuite_st-form.nexulesuite_st-form--minimal.nls-stack-never .nexulesuite_st-layout.nexulesuite_st-layout--cols-4.nexulesuite_st-layout--cols-4.nexulesuite_st-layout--cols-4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+}
+
+/* ── Slider value and currency symbol ─────────────────────── */
+.nexulesuite_st-form .nexulesuite_st-slider-row {
+  display: flex !important;
+  align-items: center !important;
+  gap: 12px !important;
+}
+.nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-slider-row .nexulesuite_st-slider.nexulesuite_st-slider {
+  flex: 1 1 auto !important;
+  width: auto !important;
+  min-width: 0 !important;
+}
+.nexulesuite_st-form .nexulesuite_st-slider-value {
+  flex: 0 0 auto !important;
+  min-width: 3ch !important;
+  color: var(--nexulesuite_st-form-text, #151a2d) !important;
+  font-size: var(--nexulesuite_st-form-field-font-size, 16px) !important;
+  font-weight: 600 !important;
+  font-variant-numeric: tabular-nums !important;
+  text-align: right !important;
+}
+.nexulesuite_st-form .nexulesuite_st-currency {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) !important;
+  row-gap: var(--nexulesuite_st-label-sp) !important;
+}
+.nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-currency .nexulesuite_st-float-wrap.nexulesuite_st-float-wrap {
+  display: contents !important;
+}
+.nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-currency .nexulesuite_st-float-label.nexulesuite_st-float-label {
+  grid-area: 1 / 1 !important;
+}
+.nexulesuite_st-form.nexulesuite_st-form--minimal .nexulesuite_st-currency .nexulesuite_st-input.nexulesuite_st-input.nexulesuite_st-input.nexulesuite_st-input.nexulesuite_st-input.nexulesuite_st-input.nexulesuite_st-input {
+  grid-area: 2 / 1 !important;
+  padding-left: calc(var(--nexulesuite_st-currency-ch, 1) * 1ch + 24px) !important;
+}
+.nexulesuite_st-form .nexulesuite_st-currency__sym {
+  grid-area: 2 / 1 !important;
+  align-self: center !important;
+  justify-self: start !important;
+  z-index: 1 !important;
+  padding-left: 13px !important;
+  color: #5b6778 !important;
+  font-size: var(--nexulesuite_st-form-field-font-size, 16px) !important;
+  line-height: 1 !important;
+  pointer-events: none !important;
+}
+.nexulesuite_st-form .nexulesuite_st-currency .nexulesuite_st-field__error {
+  grid-row: 3 !important;
+}
+
+/*
+ * Without JavaScript nothing would be sent; the form says so instead. Not <noscript>: the clean-up
+ * of popup content drops everything that follows one.
+ */
+@media (scripting: none) {
+  .nexulesuite_st-form .nexulesuite_st-nojs {
+    display: block !important;
+  }
+  .nexulesuite_st-form .nexulesuite_st-btn {
+    display: none !important;
+  }
 }

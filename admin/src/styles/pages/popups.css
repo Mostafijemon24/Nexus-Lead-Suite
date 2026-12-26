@@ -50,7 +50,7 @@
 
 #nexulesuite_admin-root .nls-pop-editor .seg button,
 #nexulesuite_admin-root .nls-pop-editor .seg .glider {
-	border-radius: 4px;
+	border-radius: var(--nls-radius-control);
 }
 
 #nexulesuite_admin-root .nls-pop-editor .seg .glider {

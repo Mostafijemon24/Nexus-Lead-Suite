@@ -99,7 +99,7 @@
 	margin-top: -6px;
 	border: 2px solid var(--nls-primary);
 	border-radius: 50%;
-	background: #fff;
+	background: var(--nls-surface);
 	box-shadow: var(--nls-shadow-card);
 }
 
@@ -120,7 +120,7 @@
 	height: 16px;
 	border: 2px solid var(--nls-primary);
 	border-radius: 50%;
-	background: #fff;
+	background: var(--nls-surface);
 	box-shadow: var(--nls-shadow-card);
 }
 
@@ -471,7 +471,7 @@
 }
 
 #nexulesuite_admin-root .nls-a11y-langs__flag {
-	font-size: 16px;
+	font-size: var(--nls-fs-section);
 	line-height: 1;
 }
 

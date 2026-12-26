@@ -1,7 +1,7 @@
 :root {
 	font-family: var(--nexulesuite_font, system-ui, -apple-system, Segoe UI, Roboto, sans-serif);
-	color: #0f172a;
-	background: #f1f5f9;
+	color: #151a2d;
+	background: #f1f3f9;
 }
 body {
 	margin: 0;
@@ -9,7 +9,7 @@ body {
 	/* Fill the window: a short report otherwise ended in a band of a second background colour. */
 	min-height: 100vh;
 	box-sizing: border-box;
-	background: #f1f5f9;
+	background: #f1f3f9;
 }
 .wrap {
 	max-width: 1200px;
@@ -19,7 +19,7 @@ body {
 	text-align: center;
 	margin-bottom: 1.5rem;
 	padding-bottom: 1.25rem;
-	border-bottom: 1px solid #e2e8f0;
+	border-bottom: 1px solid #e1e5ef;
 }
 .report-header__logo {
 	display: block;
@@ -34,7 +34,7 @@ body {
 	font-weight: 700;
 }
 .report-header .sub {
-	color: #64748b;
+	color: #5b6778;
 	font-size: .875rem;
 	margin: 0 auto;
 	max-width: 42rem;
@@ -48,8 +48,8 @@ body {
 	margin-bottom: 1rem;
 	background: #fff;
 	padding: 1rem;
-	border-radius: 10px;
-	border: 1px solid #e2e8f0;
+	border-radius: 12px;
+	border: 1px solid #e1e5ef;
 }
 /* Labels, fields and buttons follow the admin's control standard: sentence case, 36px, 14px, 6px radius. */
 .toolbar label {
@@ -57,7 +57,7 @@ body {
 	flex-direction: column;
 	font-size: .8125rem;
 	font-weight: 600;
-	color: #334155;
+	color: #323b4e;
 	gap: .375rem;
 }
 .toolbar input[type="text"],
@@ -66,17 +66,17 @@ body {
 	box-sizing: border-box;
 	height: 36px;
 	padding: 0 .625rem;
-	border: 1px solid #cbd5e1;
-	border-radius: 6px;
+	border: 1px solid #c9d0df;
+	border-radius: 8px;
 	font-family: inherit;
 	font-size: .875rem;
 	font-weight: 400;
-	color: #0f172a;
+	color: #151a2d;
 	background: #fff;
 	min-width: 8rem;
 }
 .toolbar input:focus-visible {
-	outline: 2px solid #4f46e5;
+	outline: 2px solid #3b3fd8;
 	outline-offset: 1px;
 }
 .tabs {
@@ -93,14 +93,14 @@ body {
 	font-size: .875rem;
 	font-weight: 500;
 	text-decoration: none;
-	border: 1px solid #e2e8f0;
+	border: 1px solid #e1e5ef;
 	background: #fff;
-	color: #334155;
+	color: #323b4e;
 }
 .tabs a.active {
-	background: #eef2ff;
-	color: #4338ca;
-	border-color: #c7d2fe;
+	background: #eef0fe;
+	color: #2f33b8;
+	border-color: #bfc5f8;
 }
 .btn {
 	box-sizing: border-box;
@@ -110,7 +110,7 @@ body {
 	min-height: 36px;
 	cursor: pointer;
 	border: 1px solid transparent;
-	border-radius: 6px;
+	border-radius: 8px;
 	padding: 0 .875rem;
 	font-family: inherit;
 	font-weight: 500;
@@ -118,27 +118,27 @@ body {
 	line-height: 1.2;
 }
 .btn:focus-visible {
-	outline: 2px solid #4f46e5;
+	outline: 2px solid #3b3fd8;
 	outline-offset: 2px;
 }
 /* One primary action (the download); filtering and printing are secondary. */
 .btn-pdf {
-	background: #4f46e5;
-	border-color: #4f46e5;
+	background: #3b3fd8;
+	border-color: #3b3fd8;
 	color: #fff;
 }
 .btn-pdf:hover:not(:disabled) {
-	background: #4338ca;
-	border-color: #4338ca;
+	background: #2f33b8;
+	border-color: #2f33b8;
 }
 .btn-secondary {
 	background: #fff;
-	border-color: #cbd5e1;
-	color: #334155;
+	border-color: #c9d0df;
+	color: #323b4e;
 }
 .btn-secondary:hover {
-	background: #f8fafc;
-	border-color: #94a3b8;
+	background: #f8f9fc;
+	border-color: #8590a3;
 }
 .btn-pdf:disabled {
 	opacity: .55;
@@ -150,7 +150,7 @@ body {
 	padding: .5rem 0 0;
 	font-size: .875rem;
 	font-weight: 600;
-	color: #b91c1c;
+	color: #a11f1f;
 }
 .nexulesuite_client-pdf-msg[hidden] {
 	display: none !important;
@@ -159,23 +159,23 @@ table {
 	width: 100%;
 	border-collapse: collapse;
 	background: #fff;
-	border-radius: 10px;
+	border-radius: 12px;
 	overflow: hidden;
-	border: 1px solid #e2e8f0;
+	border: 1px solid #e1e5ef;
 	font-size: .875rem;
 }
 th {
 	text-align: left;
-	background: #f8fafc;
+	background: #f8f9fc;
 	color: #5b6778;
 	font-size: .75rem;
 	font-weight: 600;
 	padding: .65rem .75rem;
-	border-bottom: 1px solid #e2e8f0;
+	border-bottom: 1px solid #e1e5ef;
 }
 td {
 	padding: .65rem .75rem;
-	border-bottom: 1px solid #f1f5f9;
+	border-bottom: 1px solid #f1f3f9;
 	vertical-align: top;
 }
 tr:last-child td {
@@ -184,50 +184,50 @@ tr:last-child td {
 .badge {
 	display: inline-block;
 	padding: .15rem .45rem;
-	border-radius: .35rem;
+	border-radius: 999px;
 	font-size: .75rem;
 	font-weight: 600;
 }
 .b-forms {
-	background: #dbeafe;
-	color: #1d4ed8;
+	background: #eef0fe;
+	color: #2f33b8;
 }
 .b-calls {
-	background: #dcfce7;
-	color: #15803d;
+	background: #e9f8f1;
+	color: #0b7a55;
 }
 .b-consult {
-	background: #ede9fe;
-	color: #6d28d9;
+	background: #eef0fe;
+	color: #2f33b8;
 }
 .b-interactions {
-	background: #fef3c7;
-	color: #b45309;
+	background: #fff6e5;
+	color: #9a4b00;
 }
 .m-sent {
-	color: #15803d;
+	color: #0b7a55;
 	font-weight: 600;
 }
 .m-fail {
-	color: #b91c1c;
+	color: #a11f1f;
 	font-weight: 600;
 }
 .m-na {
-	color: #64748b;
+	color: #5b6778;
 	font-weight: 600;
 }
 .url {
 	word-break: break-all;
-	color: #2563eb;
+	color: #3b3fd8;
 	text-decoration: none;
 }
 .empty {
 	padding: 2rem;
 	text-align: center;
-	color: #64748b;
+	color: #5b6778;
 	background: #fff;
-	border-radius: 10px;
-	border: 1px dashed #cbd5e1;
+	border-radius: 12px;
+	border: 1px dashed #c9d0df;
 }
 
 /* ── Print / Save as PDF ──────────────────────────────────────────────
@@ -235,12 +235,12 @@ tr:last-child td {
    Devanagari), so this view is the supported path for non-Latin reports. */
 .btn-print {
 	background: #fff;
-	color: #334155;
-	border: 1px solid #cbd5e1;
+	color: #323b4e;
+	border: 1px solid #c9d0df;
 }
 .btn-print:hover {
-	background: #f8fafc;
-	border-color: #94a3b8;
+	background: #f8f9fc;
+	border-color: #8590a3;
 }
 
 /* ── Report sections ─────────────────────────────────────────────────── */
@@ -251,14 +251,14 @@ tr:last-child td {
 .nexulesuite_ca-section-title {
 	margin: 0 0 .85rem;
 	font-size: 1.05rem;
-	color: #0f172a;
-	border-bottom: 1px solid #e2e8f0;
+	color: #151a2d;
+	border-bottom: 1px solid #e1e5ef;
 	padding-bottom: .5rem;
 }
 .nexulesuite_ca-note {
 	margin: -.35rem 0 .85rem;
 	font-size: .78rem;
-	color: #64748b;
+	color: #5b6778;
 }
 
 .nexulesuite_ca-stats {
@@ -267,9 +267,9 @@ tr:last-child td {
 	gap: .75rem;
 }
 .nexulesuite_ca-stat {
-	background: #f8fafc;
-	border: 1px solid #e2e8f0;
-	border-radius: 10px;
+	background: #f8f9fc;
+	border: 1px solid #e1e5ef;
+	border-radius: 12px;
 	padding: .85rem 1rem;
 }
 .nexulesuite_ca-stat__value {
@@ -277,7 +277,7 @@ tr:last-child td {
 	font-size: 1.6rem;
 	font-weight: 700;
 	line-height: 1.1;
-	color: #0f172a;
+	color: #151a2d;
 }
 .nexulesuite_ca-stat__label {
 	display: block;
@@ -289,8 +289,8 @@ tr:last-child td {
 
 .nexulesuite_ca-card {
 	background: #fff;
-	border: 1px solid #e2e8f0;
-	border-radius: 10px;
+	border: 1px solid #e1e5ef;
+	border-radius: 12px;
 	padding: 1rem 1.15rem;
 	margin-bottom: .75rem;
 	break-inside: avoid;
@@ -298,12 +298,12 @@ tr:last-child td {
 .nexulesuite_ca-card h3 {
 	margin: 0;
 	font-size: .95rem;
-	color: #0f172a;
+	color: #151a2d;
 }
 .nexulesuite_ca-meta {
 	margin: .2rem 0 .75rem;
 	font-size: .75rem;
-	color: #64748b;
+	color: #5b6778;
 }
 .nexulesuite_ca-fields {
 	display: grid;
@@ -312,20 +312,20 @@ tr:last-child td {
 	margin: 0;
 }
 .nexulesuite_ca-fields dt {
-	color: #64748b;
+	color: #5b6778;
 	font-size: .82rem;
 }
 .nexulesuite_ca-fields dd {
 	margin: 0;
-	color: #1e293b;
+	color: #1f2638;
 	font-size: .85rem;
 	overflow-wrap: anywhere;
 }
 
 .nexulesuite_ca-chat {
 	background: #fff;
-	border: 1px solid #e2e8f0;
-	border-radius: 10px;
+	border: 1px solid #e1e5ef;
+	border-radius: 12px;
 	padding: .75rem 1rem;
 	margin-bottom: .6rem;
 	break-inside: avoid;
@@ -333,7 +333,7 @@ tr:last-child td {
 .nexulesuite_ca-chat summary {
 	cursor: pointer;
 	font-size: .88rem;
-	color: #0f172a;
+	color: #151a2d;
 }
 .nexulesuite_ca-chat summary .nexulesuite_ca-meta {
 	display: block;
@@ -341,13 +341,13 @@ tr:last-child td {
 }
 .nexulesuite_ca-transcript {
 	margin-top: .75rem;
-	border-top: 1px solid #f1f5f9;
+	border-top: 1px solid #f1f3f9;
 	padding-top: .75rem;
 }
 .nexulesuite_ca-turn {
 	margin: 0 0 .5rem;
 	font-size: .85rem;
-	color: #1e293b;
+	color: #1f2638;
 	white-space: pre-wrap;
 	overflow-wrap: anywhere;
 }
@@ -358,10 +358,10 @@ tr:last-child td {
 	margin-bottom: .15rem;
 }
 .nexulesuite_ca-turn--user span {
-	color: #4f46e5;
+	color: #3b3fd8;
 }
 .nexulesuite_ca-turn--bot span {
-	color: #64748b;
+	color: #5b6778;
 }
 .nexulesuite_ca-time {
 	margin: 0 0 .9rem;

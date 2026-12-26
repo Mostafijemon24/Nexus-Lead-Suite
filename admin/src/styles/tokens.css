@@ -1,5 +1,6 @@
 /*
- * Nexus Lead Suite — admin design tokens.
+ * Nexus Lead Suite — admin design tokens (UI Kit edition).
+ * Drop-in replacement for admin/src/styles/tokens.css: every old name is kept.
  *
  * Every colour, size, radius, shadow and motion value used by the admin UI is
  * defined here once. Component CSS and the per-page stylesheets reference these
@@ -13,58 +14,60 @@
 .nexulesuite_admin-app {
 	/* ---- Neutral scale (slate) ---------------------------------------- */
 	--nls-gray-0: #ffffff;
-	--nls-gray-50: #f8fafc;
-	--nls-gray-100: #f1f5f9;
-	--nls-gray-200: #e2e8f0;
-	--nls-gray-300: #cbd5e1;
-	--nls-gray-400: #94a3b8;
-	--nls-gray-500: #64748b;
-	--nls-gray-600: #475569;
-	--nls-gray-700: #334155;
-	--nls-gray-800: #1e293b;
-	--nls-gray-900: #0f172a;
+	--nls-gray-50: #f8f9fc;
+	--nls-gray-100: #f1f3f9;
+	--nls-gray-200: #e1e5ef;
+	--nls-gray-300: #c9d0df;
+	--nls-gray-400: #8590a3;
+	--nls-gray-500: #5b6778;
+	--nls-gray-600: #465063;
+	--nls-gray-700: #323b4e;
+	--nls-gray-800: #1f2638;
+	--nls-gray-900: #151a2d;
 
 	/* ---- Brand + semantic hues ---------------------------------------- */
-	--nls-indigo-50: #eef2ff;
-	--nls-indigo-100: #e0e7ff;
-	--nls-indigo-200: #c7d2fe;
-	--nls-indigo-500: #6366f1;
-	--nls-indigo-600: #4f46e5;
-	--nls-indigo-700: #4338ca;
-	--nls-green-50: #ecfdf5;
-	--nls-green-200: #a7f3d0;
-	--nls-green-600: #059669;
-	--nls-green-700: #047857;
-	--nls-amber-50: #fffbeb;
-	--nls-amber-200: #fde68a;
-	--nls-amber-600: #d97706;
-	--nls-amber-700: #b45309;
-	--nls-red-50: #fef2f2;
-	--nls-red-200: #fecaca;
-	--nls-red-600: #dc2626;
-	--nls-red-700: #b91c1c;
+	--nls-indigo-50: #eef0fe;
+	--nls-indigo-100: #dde1fd;
+	--nls-indigo-200: #bfc5f8;
+	--nls-indigo-500: #5a60e8;
+	--nls-indigo-600: #3b3fd8;
+	--nls-indigo-700: #2f33b8;
+	--nls-green-50: #e9f8f1;
+	--nls-green-200: #a5dec8;
+	--nls-green-600: #0e8f64;
+	--nls-green-700: #0b7a55;
+	--nls-amber-50: #fff6e5;
+	--nls-amber-200: #f3cf8a;
+	--nls-amber-600: #c26a00;
+	--nls-amber-700: #9a4b00;
+	--nls-red-50: #fef1f0;
+	--nls-red-200: #f5bdb9;
+	--nls-red-600: #c22a2a;
+	--nls-red-700: #a11f1f;
 
 	/* ---- Semantic colour roles ---------------------------------------- */
-	--nls-canvas: #f3f4f6;            /* page background behind cards */
+	--nls-canvas: #f4f5fa;            /* page background behind cards */
 	--nls-surface: var(--nls-gray-0); /* cards, panels, inputs */
 	--nls-surface-2: var(--nls-gray-50);
 	--nls-surface-3: var(--nls-gray-100);
-	--nls-ink: var(--nls-gray-900);   /* primary text, 16.9:1 on white */
-	--nls-ink-2: var(--nls-gray-700); /* secondary headings, 9.7:1 */
-	--nls-muted: #5b6778;             /* helper text: 5.7:1 on white, 5.2:1 on gray-100, 4.7:1 on gray-200 (AA at 12px) */
+	--nls-ink: var(--nls-gray-900);   /* primary text */
+	--nls-ink-2: var(--nls-gray-700); /* secondary headings */
+	--nls-muted: #5b6778;             /* helper text, AA on white, canvas and gray-100 */
 	--nls-faint: #5b6778;             /* kept distinct for legacy mapping; same contrast floor */
-	--nls-placeholder: #6b7280;       /* 4.8:1 */
+	--nls-placeholder: #6b7280;       /* AA on white */
 	--nls-border: var(--nls-gray-200);
 	--nls-border-soft: var(--nls-gray-100);
 	--nls-border-strong: var(--nls-gray-300);
+	--nls-border-control: var(--nls-gray-400); /* NEW: inputs, selects, checkboxes. 3.2:1 on white */
 
 	--nls-primary: var(--nls-indigo-600);
 	--nls-primary-hover: var(--nls-indigo-700);
+	--nls-primary-pressed: #252894; /* NEW */
 	--nls-primary-soft: var(--nls-indigo-50);
 	--nls-primary-soft-2: var(--nls-indigo-100);
 	--nls-primary-border: var(--nls-indigo-200);
 	--nls-primary-ink: #ffffff;
-	--nls-primary-ring: rgba(79, 70, 229, 0.28);
+	--nls-primary-ring: rgba(59, 63, 216, 0.30);
 
 	--nls-accent: var(--nls-primary);
 	--nls-accent-soft: var(--nls-primary-soft);
@@ -79,28 +82,33 @@
 	--nls-danger-hover: var(--nls-red-700);
 	--nls-danger-soft: var(--nls-red-50);
 	--nls-danger-border: var(--nls-red-200);
-	--nls-info: var(--nls-primary);
-	--nls-info-soft: var(--nls-primary-soft);
+	--nls-info: #0b6bb8;
+	--nls-info-soft: #eaf4fd;
+	--nls-info-border: #a9d3f5; /* NEW */
 
-	--nls-overlay: rgba(15, 23, 42, 0.55);
+	--nls-overlay: rgba(21, 26, 45, 0.55);
 
 	/* ---- Typography --------------------------------------------------- */
-	--nls-font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen-Sans, Ubuntu, Cantarell,
+	--nls-font-sans: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen-Sans, Ubuntu, Cantarell,
 		"Helvetica Neue", sans-serif;
-	--nls-font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
-	--nls-fs-page: 20px;
-	--nls-fs-section: 15px;
+	--nls-font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+	--nls-fs-page: 22px;
+	--nls-fs-section: 16px;
 	--nls-fs-card: 14px;
 	--nls-fs-body: 14px;
 	--nls-fs-secondary: 13px;
 	--nls-fs-caption: 12px; /* smallest text size used anywhere */
-	--nls-fs-stat: 24px;
+	--nls-fs-stat: 28px;
 	--nls-lh-body: 1.5;
 	--nls-lh-tight: 1.3;
 	--nls-fw-normal: 400;
 	--nls-fw-medium: 500;
 	--nls-fw-semibold: 600;
 	--nls-fw-bold: 700;
+
+	/* ---- Control heights (NEW) ------------------------------------------ */
+	--nls-h-control: 36px;       /* every admin button, input, select */
+	--nls-h-control-touch: 44px; /* phone widths and everything visitors tap */
 
 	/* ---- Spacing (4px grid) ------------------------------------------- */
 	--nls-space-1: 4px;
@@ -115,16 +123,16 @@
 	--nls-card-pad: 20px;
 
 	/* ---- Shape ---------------------------------------------------------- */
-	--nls-radius-control: 6px;
-	--nls-radius-card: 10px;
-	--nls-radius-dialog: 12px;
+	--nls-radius-control: 8px;
+	--nls-radius-card: 12px;
+	--nls-radius-dialog: 16px;
 	--nls-radius-pill: 999px;
 
 	/* ---- Elevation ------------------------------------------------------ */
-	--nls-shadow-card: 0 1px 2px rgba(15, 23, 42, 0.05);
-	--nls-shadow-raised: 0 2px 6px rgba(15, 23, 42, 0.08), 0 1px 2px rgba(15, 23, 42, 0.04);
-	--nls-shadow-pop: 0 10px 28px rgba(15, 23, 42, 0.12), 0 2px 6px rgba(15, 23, 42, 0.06);
-	--nls-shadow-dialog: 0 24px 56px rgba(15, 23, 42, 0.24), 0 4px 12px rgba(15, 23, 42, 0.08);
+	--nls-shadow-card: 0 1px 2px rgba(21, 26, 45, 0.05);
+	--nls-shadow-raised: 0 2px 6px rgba(21, 26, 45, 0.08), 0 1px 2px rgba(21, 26, 45, 0.04);
+	--nls-shadow-pop: 0 10px 28px rgba(21, 26, 45, 0.12), 0 2px 6px rgba(21, 26, 45, 0.06);
+	--nls-shadow-dialog: 0 24px 56px rgba(21, 26, 45, 0.24), 0 4px 12px rgba(21, 26, 45, 0.08);
 
 	/* ---- Focus ---------------------------------------------------------- */
 	--nls-focus-outline: 2px solid var(--nls-primary);

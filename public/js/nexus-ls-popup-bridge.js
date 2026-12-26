@@ -64,6 +64,11 @@
 		el.classList.add( 'nexulesuite_popup--open' );
 		el.setAttribute( 'aria-hidden', 'false' );
 		document.body.style.overflow = 'hidden';
+		// Move the keyboard into the dialog and remember where it came from.
+		el.__nexulesuite_returnFocus = document.activeElement;
+		el.setAttribute( 'tabindex', '-1' );
+		el.style.outline = 'none';
+		el.focus( { preventScroll: true } );
 
 		var openSource = 'click';
 		var autoTrigger = '';
@@ -117,13 +122,51 @@
 		if ( ! el ) {
 			return;
 		}
+		var wasOpen = el.classList.contains( 'nexulesuite_popup--open' );
 		el.classList.remove( 'nexulesuite_popup--open' );
 		el.setAttribute( 'aria-hidden', 'true' );
-		document.body.style.overflow = '';
+		if ( ! document.querySelector( '.nexulesuite_popup-overlay.nexulesuite_popup--open' ) ) {
+			document.body.style.overflow = '';
+		}
+		var back = el.__nexulesuite_returnFocus;
+		el.__nexulesuite_returnFocus = null;
+		if ( wasOpen && back && back !== document.body && back.isConnected && typeof back.focus === 'function' ) {
+			back.focus( { preventScroll: true } );
+		}
 		if ( typeof window.nexulesuite_ResetPopupFormResult === 'function' ) {
 			window.nexulesuite_ResetPopupFormResult( el );
 		}
 	};
+
+	// Keep Tab inside the open dialog.
+	document.addEventListener( 'keydown', function ( e ) {
+		if ( e.key !== 'Tab' ) {
+			return;
+		}
+		var open = document.querySelectorAll( '.nexulesuite_popup-overlay.nexulesuite_popup--open' );
+		var dialog = open[ open.length - 1 ];
+		if ( ! dialog ) {
+			return;
+		}
+		var items = Array.prototype.filter.call(
+			dialog.querySelectorAll( 'a[href],button,input,select,textarea,iframe,[tabindex]' ),
+			function ( n ) {
+				return ! n.disabled && n.tabIndex >= 0 && n.getClientRects().length > 0;
+			}
+		);
+		if ( ! items.length ) {
+			e.preventDefault();
+			dialog.focus();
+			return;
+		}
+		var first = items[ 0 ];
+		var last = items[ items.length - 1 ];
+		var at = document.activeElement;
+		if ( ! dialog.contains( at ) || ( e.shiftKey && ( at === first || at === dialog ) ) || ( ! e.shiftKey && at === last ) ) {
+			e.preventDefault();
+			( e.shiftKey ? last : first ).focus();
+		}
+	} );
 
 	function buildEventOverlayMap() {
 		var out = Object.create( null );
@@ -237,6 +280,15 @@
 			hrefRaw.indexOf( 'http://' ) === 0 ||
 			hrefRaw.indexOf( 'https://' ) === 0
 		);
+	}
+
+	/** Any link that leads somewhere: a path, an #anchor, sms:, tel:, a full URL. */
+	function linkNavigates( node ) {
+		if ( ! node || node.tagName !== 'A' ) {
+			return false;
+		}
+		var href = String( node.getAttribute( 'href' ) || '' ).trim();
+		return href !== '' && href !== '#' && ! /^(popup|javascript):/i.test( href );
 	}
 
 	function trimClickLabel( t ) {
@@ -467,8 +519,6 @@
 				var trigId = norm( parts[ 0 ] );
 				var notifyLabel = norm( parts.slice( 1 ).join( ',' ) );
 
-				var hrefRaw = norm( el.getAttribute( 'href' ) ) || '';
-
 				var popup =
 					trigId &&
 					window.nexulesuite_PopupUi &&
@@ -491,20 +541,8 @@
 				markBridgeHandled( e );
 				fireNotifyForEvent( trigId, notifyLabel, clickLabel || notifyLabel );
 
-				/* Real links: keep tel / mailto / http(s) navigation while still sending notify. */
-				var allowDefault =
-					el.tagName === 'A' &&
-					( hrefRaw.indexOf( 'tel:' ) === 0 ||
-						hrefRaw.indexOf( 'mailto:' ) === 0 ||
-						hrefRaw.indexOf( 'http://' ) === 0 ||
-						hrefRaw.indexOf( 'https://' ) === 0 );
-
-				if ( allowDefault ) {
-					return;
-				}
-
-				if ( el.tagName === 'A' && ( hrefRaw === '#' || hrefRaw === '' ) ) {
-					e.preventDefault();
+				/* Real links keep their navigation while the notification goes out. */
+				if ( linkNavigates( el ) ) {
 					return;
 				}
 

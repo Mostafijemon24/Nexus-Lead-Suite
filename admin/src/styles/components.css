@@ -78,7 +78,7 @@
 
 #nexulesuite_admin-root .nexulesuite_sidebar-logo .dashicons {
 	font-family: dashicons;
-	font-size: 20px;
+	font-size: var(--nls-fs-page);
 	width: 20px;
 	height: 20px;
 	line-height: 1;
@@ -417,7 +417,7 @@
 
 #nexulesuite_admin-root .nls-breadcrumb a {
 	color: var(--nls-muted);
-	border-radius: 4px;
+	border-radius: var(--nls-radius-control);
 }
 
 #nexulesuite_admin-root .nls-breadcrumb a:hover {
@@ -440,10 +440,10 @@
 	gap: 2px;
 	padding: 1px 5px;
 	border: 1px solid var(--nls-border);
-	border-radius: 4px;
+	border-radius: var(--nls-radius-control);
 	background: var(--nls-surface);
 	font-family: var(--nls-font-sans);
-	font-size: 11px;
+	font-size: var(--nls-fs-caption);
 	color: var(--nls-muted);
 }
 
@@ -547,7 +547,7 @@
 	/* Opaque: at 92% the rows scrolling underneath showed through as ghost text behind Save. */
 	background: var(--nls-surface);
 	border-top: 1px solid var(--nls-border);
-	box-shadow: 0 -4px 16px rgba(15, 23, 42, 0.04);
+	box-shadow: 0 -4px 16px rgba(21, 26, 45, 0.04);
 }
 
 #nexulesuite_admin-root .nls-actionbar__meta {
@@ -855,7 +855,7 @@
 #nexulesuite_admin-root .nls-btn--danger-solid {
 	background: var(--nls-danger);
 	border-color: var(--nls-danger);
-	color: #fff;
+	color: var(--nls-primary-ink);
 }
 
 #nexulesuite_admin-root .nls-btn--danger-solid:hover:not(:disabled) {
@@ -1108,8 +1108,8 @@
 	width: 16px;
 	height: 16px;
 	border-radius: 50%;
-	background: #fff;
-	box-shadow: 0 1px 2px rgba(15, 23, 42, 0.25);
+	background: var(--nls-surface);
+	box-shadow: 0 1px 2px rgba(21, 26, 45, 0.25);
 	transition: transform var(--nls-transition);
 }
 
@@ -1175,7 +1175,7 @@
 	gap: 6px;
 	min-height: 28px;
 	padding: 0 12px;
-	border-radius: 4px;
+	border-radius: var(--nls-radius-control);
 	font-size: var(--nls-fs-secondary);
 	font-weight: var(--nls-fw-medium);
 	color: var(--nls-muted);
@@ -1290,7 +1290,7 @@
 	flex: 0 0 32px;
 	width: 32px;
 	height: 32px;
-	border-radius: 8px;
+	border-radius: var(--nls-radius-control);
 	background: var(--nls-primary-soft);
 	color: var(--nls-primary);
 }
@@ -1793,7 +1793,7 @@
 }
 
 #nexulesuite_admin-root .nls-dialog__title {
-	font-size: 17px;
+	font-size: var(--nls-fs-section);
 	font-weight: var(--nls-fw-semibold);
 	color: var(--nls-ink);
 }
@@ -1845,7 +1845,7 @@
 	padding: 8px 10px;
 	border-radius: var(--nls-radius-control);
 	background: var(--nls-gray-900);
-	color: #fff;
+	color: var(--nls-primary-ink);
 	font-size: var(--nls-fs-caption);
 	font-weight: var(--nls-fw-normal);
 	line-height: 1.45;
@@ -1880,16 +1880,16 @@
 
 #nexulesuite_admin-root .nls-mono {
 	font-family: var(--nls-font-mono);
-	font-size: 12.5px;
+	font-size: var(--nls-fs-caption);
 }
 
 #nexulesuite_admin-root .nls-code {
 	display: inline-block;
 	padding: 2px 6px;
-	border-radius: 4px;
+	border-radius: var(--nls-radius-control);
 	background: var(--nls-surface-3);
 	font-family: var(--nls-font-mono);
-	font-size: 12.5px;
+	font-size: var(--nls-fs-caption);
 	color: var(--nls-ink);
 }
 
@@ -1929,14 +1929,14 @@
 	min-height: 200px;
 	border: 1px solid var(--nls-border);
 	border-radius: var(--nls-radius-card);
-	background: #fff;
+	background: var(--nls-surface);
 }
 
 #nexulesuite_admin-root .nls-form-preview__status {
 	margin: 0;
 	padding: var(--nls-space-8) 0;
 	text-align: center;
-	font-size: 14px;
+	font-size: var(--nls-fs-body);
 	color: var(--nls-muted);
 }
 
@@ -1944,6 +1944,6 @@
 	margin: 0;
 	padding: var(--nls-space-3) var(--nls-space-6);
 	border-bottom: 1px solid var(--nls-border);
-	font-size: 14px;
+	font-size: var(--nls-fs-body);
 	color: var(--nls-muted);
 }

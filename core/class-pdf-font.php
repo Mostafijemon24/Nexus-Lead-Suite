@@ -148,6 +148,22 @@ final class Pdf_Font {
 	}
 
 	/**
+	 * Whether every letter of a word has a glyph (invisible joiners do not count).
+	 *
+	 * @param string $text UTF-8 text.
+	 * @return bool
+	 */
+	public function can_draw( string $text ): bool {
+		foreach ( $this->code_points( $text ) as $code ) {
+			if ( 0x200C !== $code && 0x200D !== $code && ! $this->has_glyph( $code ) ) {
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	/**
 	 * Width of a string at a given font size, in PDF points.
 	 *
 	 * @param string $text UTF-8 text.
@@ -544,7 +560,17 @@ final class Pdf_Font {
 		$len   = mb_strlen( $text, 'UTF-8' );
 		for ( $i = 0; $i < $len; $i++ ) {
 			$char    = mb_substr( $text, $i, 1, 'UTF-8' );
-			$ord     = mb_ord( $char, 'UTF-8' );
+			if ( function_exists( 'mb_ord' ) ) {
+				$ord = mb_ord( $char, 'UTF-8' );
+			} else {
+				// WordPress fills in mb_substr() when mbstring is missing, but not mb_ord() before 7.1.
+				$bytes = array_values( (array) unpack( 'C*', $char ) );
+				$size  = count( $bytes );
+				$ord   = $size > 1 ? $bytes[0] & ( 0x7F >> $size ) : ( $bytes[0] ?? 0 );
+				for ( $b = 1; $b < $size; $b++ ) {
+					$ord = ( $ord << 6 ) | ( $bytes[ $b ] & 0x3F );
+				}
+			}
 			$codes[] = false === $ord ? 0 : (int) $ord;
 		}
 

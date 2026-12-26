@@ -33,7 +33,7 @@
 .nexulesuite_st-form.forminator-ui .forminator-select {
   border-width: var(--nexulesuite_st-form-field-border-width, 1px) !important;
   border-style: var(--nexulesuite_st-form-field-border-style, solid) !important;
-  border-color: var(--nexulesuite_st-form-field-border-color, #cbd5e1) !important;
+  border-color: var(--nexulesuite_st-form-field-border-color, #8590a3) !important;
 }
 
 .nexulesuite_st-form.forminator-ui .nexulesuite_st-field__label.forminator-label {

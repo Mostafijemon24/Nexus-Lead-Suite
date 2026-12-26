@@ -33,6 +33,32 @@ final class Pdf_Text {
 	private const MAX_CHARS = 400000;
 
 	/**
+	 * Largest single decompressed stream, and the total for one file. Text needs far
+	 * less; without a ceiling a tiny crafted PDF can unpack to gigabytes.
+	 */
+	private const MAX_STREAM_BYTES = 8388608;
+	private const MAX_TOTAL_BYTES  = 33554432;
+
+	/**
+	 * Seconds spent on one file before returning what has been read so far.
+	 */
+	private const MAX_SECONDS = 8.0;
+
+	/**
+	 * Decompressed bytes still allowed for the current file.
+	 *
+	 * @var int
+	 */
+	private static $budget = self::MAX_TOTAL_BYTES;
+
+	/**
+	 * When to stop reading the current file (microtime).
+	 *
+	 * @var float
+	 */
+	private static $deadline = 0.0;
+
+	/**
 	 * A TJ horizontal adjustment at least this large (in 1/1000 em) reads as a word gap.
 	 * Kerning pairs sit well under this; producers use 200-400 for real spaces.
 	 */
@@ -53,6 +79,9 @@ final class Pdf_Text {
 			throw new \RuntimeException( 'encrypted' );
 		}
 
+		self::$budget   = self::MAX_TOTAL_BYTES;
+		self::$deadline = microtime( true ) + self::MAX_SECONDS;
+
 		$objs = self::parse_objects( $raw );
 		$objs = self::expand_object_streams( $objs );
 
@@ -65,7 +94,7 @@ final class Pdf_Text {
 			}
 			$fonts = self::page_fonts( $objs, $page_num, $cmaps );
 			$out  .= self::text_from_content( $content, $fonts ) . "\n\n";
-			if ( strlen( $out ) >= self::MAX_CHARS ) {
+			if ( strlen( $out ) >= self::MAX_CHARS || microtime( true ) > self::$deadline ) {
 				break;
 			}
 		}
@@ -78,7 +107,7 @@ final class Pdf_Text {
 					continue;
 				}
 				$out .= self::text_from_content( $data, array() ) . "\n\n";
-				if ( strlen( $out ) >= self::MAX_CHARS ) {
+				if ( strlen( $out ) >= self::MAX_CHARS || microtime( true ) > self::$deadline ) {
 					break;
 				}
 			}
@@ -206,17 +235,22 @@ final class Pdf_Text {
 		$data = $obj['stream'];
 
 		if ( false !== strpos( $dict, 'FlateDecode' ) ) {
-			$out = @gzuncompress( $data ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- malformed streams are expected; we fall through.
+			$max = min( self::MAX_STREAM_BYTES, self::$budget );
+			if ( $max < 1 || microtime( true ) > self::$deadline ) {
+				return '';
+			}
+			$out = @gzuncompress( $data, $max ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- malformed streams are expected; we fall through.
 			if ( false === $out ) {
-				$out = @gzinflate( $data ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+				$out = @gzinflate( $data, $max ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
 			}
 			if ( false === $out ) {
-				$out = @gzinflate( substr( $data, 2 ) ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+				$out = @gzinflate( substr( $data, 2 ), $max ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
 			}
 			if ( false === $out ) {
 				return '';
 			}
-			$data = $out;
+			self::$budget -= strlen( $out );
+			$data          = $out;
 
 			if ( preg_match( '#/Predictor\s+(\d+)#', $dict, $pm ) && (int) $pm[1] >= 10 ) {
 				$columns = preg_match( '#/Columns\s+(\d+)#', $dict, $cm ) ? max( 1, (int) $cm[1] ) : 1;
@@ -619,8 +653,17 @@ final class Pdf_Text {
 		$ctm_y    = 0.0;
 		$gs_stack = array();
 
+		$ticks = 0;
 		while ( $i < $len ) {
 			$ch = $content[ $i ];
+
+			if ( 0 === ( ++$ticks % 2048 ) && microtime( true ) > self::$deadline ) {
+				break;
+			}
+			// No real operator takes this many operands; junk must not pile up in memory.
+			if ( count( $operands ) > 20000 ) {
+				$operands = array();
+			}
 
 			if ( " " === $ch || "\t" === $ch || "\r" === $ch || "\n" === $ch || "\f" === $ch || "\0" === $ch ) {
 				++$i;

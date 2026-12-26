@@ -53,13 +53,14 @@ final class Shortcodes {
 
 		$controls = array(
 			'form'     => array( 'action' => true, 'method' => true, 'enctype' => true, 'novalidate' => true, 'target' => true, 'name' => true, 'autocomplete' => true ),
-			'input'    => array( 'type' => true, 'name' => true, 'value' => true, 'placeholder' => true, 'checked' => true, 'disabled' => true, 'readonly' => true, 'required' => true, 'min' => true, 'max' => true, 'step' => true, 'pattern' => true, 'maxlength' => true, 'minlength' => true, 'accept' => true, 'multiple' => true, 'autocomplete' => true, 'size' => true ),
+			'input'    => array( 'type' => true, 'name' => true, 'value' => true, 'placeholder' => true, 'checked' => true, 'disabled' => true, 'readonly' => true, 'required' => true, 'min' => true, 'max' => true, 'step' => true, 'pattern' => true, 'maxlength' => true, 'minlength' => true, 'accept' => true, 'multiple' => true, 'autocomplete' => true, 'inputmode' => true, 'size' => true ),
 			'textarea' => array( 'name' => true, 'rows' => true, 'cols' => true, 'placeholder' => true, 'disabled' => true, 'readonly' => true, 'required' => true, 'maxlength' => true, 'autocomplete' => true ),
 			'select'   => array( 'name' => true, 'multiple' => true, 'disabled' => true, 'required' => true, 'size' => true, 'autocomplete' => true ),
 			'option'   => array( 'value' => true, 'selected' => true, 'disabled' => true, 'label' => true ),
 			'optgroup' => array( 'label' => true, 'disabled' => true ),
 			'button'   => array( 'type' => true, 'name' => true, 'value' => true, 'disabled' => true ),
 			'label'    => array( 'for' => true ),
+			'output'   => array( 'for' => true, 'name' => true ),
 			'fieldset' => array( 'disabled' => true, 'name' => true ),
 			'legend'   => array(),
 			'datalist' => array(),
@@ -143,6 +144,13 @@ final class Shortcodes {
 	 * @var bool
 	 */
 	private static $inline_chat_rendered = false;
+
+	/**
+	 * Forms rendered so far in this request (keeps element ids unique when a form appears twice).
+	 *
+	 * @var int
+	 */
+	private static $form_instance = 0;
 
 	/**
 	 * Forminator UI design keys queued for asset loading (per HTTP request).
@@ -371,7 +379,15 @@ final class Shortcodes {
 	 */
 	public function handle_form_submit_ajax(): void {
 		if ( ! check_ajax_referer( 'nexulesuite_form_submit', 'nexulesuite_form_nonce', false ) ) {
-			wp_send_json_error( array( 'message' => __( 'Invalid session. Please reload the page.', 'nexus-lead-suite' ) ), 403 );
+			// A cached page can carry an expired nonce; the runtime retries once with this one (same-origin only).
+			wp_send_json_error(
+				array(
+					'message' => __( 'Invalid session. Please reload the page.', 'nexus-lead-suite' ),
+					'code'    => 'expired_nonce',
+					'nonce'   => wp_create_nonce( 'nexulesuite_form_submit' ),
+				),
+				403
+			);
 			return;
 		}
 
@@ -381,15 +397,6 @@ final class Shortcodes {
 		if ( '' !== trim( $hp_val ) ) {
 			wp_send_json_error( array( 'message' => __( 'Something went wrong. Please try again.', 'nexus-lead-suite' ) ), 400 );
 			return;
-		}
-
-		if ( ! empty( $_FILES ) ) {
-			foreach ( array_keys( $_FILES ) as $fk ) {
-				if ( ! empty( $_FILES[ $fk ]['name'] ) ) {
-					wp_send_json_error( array( 'message' => __( 'File uploads are not supported here yet.', 'nexus-lead-suite' ) ) );
-					return;
-				}
-			}
 		}
 
 		$form_id = isset( $_POST['nexulesuite_form_id'] ) ? sanitize_text_field( wp_unslash( (string) $_POST['nexulesuite_form_id'] ) ) : '';
@@ -409,19 +416,72 @@ final class Shortcodes {
 			return;
 		}
 
+		require_once nexulesuite_PLUGIN_DIR . 'core/class-form-submissions-store.php';
+		$field_values = $this->collect_form_values_by_field_id( $form );
+		$hidden_names = $this->conditionally_hidden_input_names( $form, $field_values );
+		$input_error  = $this->validate_form_submission( $form, $hidden_names );
+		$uploads      = array();
+		if ( '' === $input_error ) {
+			$input_error = $this->read_uploaded_files( $form, $hidden_names, $uploads );
+		}
+		if ( '' !== $input_error ) {
+			wp_send_json_error( array( 'message' => $input_error, 'code' => 'invalid_input' ), 400 );
+			return;
+		}
+
 		if ( ! $this->verify_form_captcha_tokens( $form ) ) {
 			return;
 		}
 
-		$display_rows = $this->collect_form_submission_display_rows( $form );
-		$field_values = $this->collect_form_values_by_field_id( $form );
+		$display_rows = $this->collect_form_submission_display_rows( $form, $hidden_names );
+		$files        = array();
+		$attach       = array();
+		if ( ! empty( $uploads ) ) {
+			$upload_error = '';
+			if ( ! \nexulesuite_\Core\Form_Files::within_limit( array_sum( array_map( 'count', array_column( $uploads, 'files' ) ) ) ) ) {
+				$upload_error = __( 'Too many files were sent from your connection. Please try again in an hour.', 'nexus-lead-suite' );
+			}
+			foreach ( '' === $upload_error ? $uploads : array() as $upload ) {
+				$row = array(
+					'label' => $upload['label'],
+					'value' => '',
+					'files' => array(),
+				);
+				foreach ( $upload['files'] as $file ) {
+					$key = \nexulesuite_\Core\Form_Files::store( $file );
+					if ( '' === $key ) {
+						$upload_error = __( 'Your file could not be saved. Please try again in a few minutes.', 'nexus-lead-suite' );
+						break 2;
+					}
+					$stored_file    = array(
+						'field' => $upload['label'],
+						'name'  => $file['name'],
+						'size'  => $file['size'],
+						'type'  => $file['type'],
+						'key'   => $key,
+					);
+					$row['files'][] = $stored_file;
+					$files[]        = $stored_file;
+					if ( $upload['attach'] ) {
+						$attach[] = $stored_file;
+					}
+				}
+				$row['value']   = implode( ', ', array_column( $row['files'], 'name' ) );
+				$display_rows[] = $row;
+			}
+			if ( '' !== $upload_error ) {
+				\nexulesuite_\Core\Form_Files::delete( array_column( $files, 'key' ) );
+				wp_send_json_error( array( 'message' => $upload_error, 'code' => 'upload_failed' ), 400 );
+				return;
+			}
+		}
 		$confirmation = $this->resolve_form_confirmation( $form, $field_values );
 		$lines        = array();
 		foreach ( $display_rows as $r ) {
 			$lines[] = $r['label'] . ': ' . $r['value'];
 		}
-		$form_name  = isset( $form['name'] ) ? sanitize_text_field( (string) $form['name'] ) : $form_id;
-		$site_name  = get_bloginfo( 'name' );
+		$form_name  = isset( $form['name'] ) ? \nexulesuite_\clean_plain_text( $form['name'] ) : $form_id;
+		$site_name  = wp_specialchars_decode( (string) get_bloginfo( 'name' ), ENT_QUOTES );
 		$subject    = sprintf( '[%s] %s', $site_name, $form_name );
 		$page_url   = esc_url_raw( wp_unslash( (string) ( $_POST['_nexulesuite_page_url'] ?? '' ) ) );
 		$body       = $this->build_form_submission_notice_html(
@@ -479,7 +539,18 @@ final class Shortcodes {
 
 		$entry_fields = array();
 		foreach ( $display_rows as $r ) {
-			$entry_fields[ $r['label'] ] = $r['value'];
+			$entry_key = $r['label'];
+			// Two fields may share a label; keep both answers.
+			for ( $dup = 2; isset( $entry_fields[ $entry_key ] ); $dup++ ) {
+				$entry_key = $r['label'] . ' (' . $dup . ')';
+			}
+			$entry_fields[ $entry_key ] = $r['value'];
+			foreach ( $r['files'] ?? array() as $row_file ) {
+				$at = array_search( $row_file['key'], array_column( $files, 'key' ), true );
+				if ( false !== $at ) {
+					$files[ $at ]['field'] = $entry_key;
+				}
+			}
 		}
 
 		$payload_base = array(
@@ -499,9 +570,14 @@ final class Shortcodes {
 			'retention_days'                     => \nexulesuite_\Core\Form_Submissions_Store::retention_days(),
 		);
 
-		$sent = false;
+		if ( ! empty( $files ) ) {
+			$payload_base['files'] = $files;
+		}
+
+		$sent        = false;
+		$attachments = \nexulesuite_\Core\Form_Files::attachments( $attach );
 		try {
-			$sent = (bool) wp_mail( $recipients, $subject, $body, $headers );
+			$sent = (bool) wp_mail( $recipients, $subject, $body, $headers, $attachments );
 		} catch ( \Throwable $e ) {
 			$sent = false;
 		}
@@ -510,16 +586,21 @@ final class Shortcodes {
 			$payload_base,
 			array( 'mail_sent' => $sent )
 		);
+		$stored = false;
 		try {
-			require_once nexulesuite_PLUGIN_DIR . 'core/class-form-submissions-store.php';
-			\nexulesuite_\Core\Form_Submissions_Store::insert( $form_id, $db_payload );
+			$stored = \nexulesuite_\Core\Form_Submissions_Store::insert( $form_id, $db_payload );
 		} catch ( \Throwable $e ) {
 			// Submission store must not block email UX.
 		}
 
 		$webhook_urls = $this->collect_submission_webhook_urls( $form );
 		if ( ! empty( $webhook_urls ) ) {
-			$hook_body = apply_filters( 'nexulesuite_form_webhook_payload', $db_payload, $form_id, $form );
+			$hook_data = $db_payload;
+			foreach ( array_keys( $hook_data['files'] ?? array() ) as $at ) {
+				// The other system gets names and sizes; the file itself stays on this site.
+				unset( $hook_data['files'][ $at ]['key'] );
+			}
+			$hook_body = apply_filters( 'nexulesuite_form_webhook_payload', $hook_data, $form_id, $form );
 			if ( is_array( $hook_body ) ) {
 				$hook_body = $this->sanitize_webhook_payload( $hook_body );
 				add_action(
@@ -532,9 +613,10 @@ final class Shortcodes {
 			}
 		}
 
+		$logged = false;
 		try {
 			require_once nexulesuite_PLUGIN_DIR . 'core/class-activities-store.php';
-			\nexulesuite_\Core\Activities_Store::record_form_submission(
+			$logged = \nexulesuite_\Core\Activities_Store::record_form_submission(
 				$form_id,
 				$form_name,
 				$page_url,
@@ -544,6 +626,21 @@ final class Shortcodes {
 			);
 		} catch ( \Throwable $e ) {
 			// Activity log must not break submissions or visitor-facing responses.
+		}
+
+		// Without its submission a file cannot be found again, unless every file went out with the e-mail.
+		$files_lost = ! empty( $files ) && ! $stored && ! ( $sent && count( $attachments ) === count( $files ) );
+		if ( ! empty( $files ) && ! $stored ) {
+			\nexulesuite_\Core\Form_Files::delete( array_column( $files, 'key' ) );
+		}
+
+		// Not in the submissions, not in the activity log, not e-mailed and no webhook: nobody would ever see it, so do not say thank you.
+		if ( $files_lost || ( ! $stored && ! $logged && ! $sent && empty( $webhook_urls ) ) ) {
+			wp_send_json_error(
+				array( 'message' => __( 'Your message could not be saved. Please try again in a few minutes or contact us by phone.', 'nexus-lead-suite' ) ),
+				500
+			);
+			return;
 		}
 
 		/*
@@ -576,7 +673,7 @@ final class Shortcodes {
 	 * Builds a map of builder-field-id => submitted value (flattened + sanitized) for conditional rules.
 	 *
 	 * @param array<string,mixed> $form Form definition.
-	 * @return array<string,string>
+	 * @return array<string,string|array<int,string>>
 	 */
 	private function collect_form_values_by_field_id( array $form ): array {
 		$out   = array();
@@ -613,16 +710,28 @@ final class Shortcodes {
 			}
 			$name = $this->compute_st_input_name( $block );
 			// map_deep keeps checkbox groups as arrays (flattened just below) while sanitizing every leaf.
-			// phpcs:ignore WordPress.Security.NonceVerification.Missing -- resolved inside the nonce-verified submit handler.
-			$raw  = isset( $_POST[ $name ] ) ? map_deep( wp_unslash( $_POST[ $name ] ), 'sanitize_text_field' ) : '';
+			// phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- resolved inside the nonce-verified submit handler; clean_plain_text() sanitizes.
+			$raw  = isset( $_POST[ $name ] ) ? map_deep( wp_unslash( $_POST[ $name ] ), '\nexulesuite_\clean_plain_text' ) : '';
 			if ( is_array( $raw ) ) {
 				$flat = array();
 				array_walk_recursive( $raw, static function ( $v ) use ( &$flat ): void { $flat[] = is_scalar( $v ) ? (string) $v : ''; } );
-				$val = implode( ' ', array_filter( array_map( 'trim', $flat ), 'strlen' ) );
+				$flat = array_values( array_filter( array_map( 'trim', $flat ), 'strlen' ) );
+				if ( 'checkbox' === ( isset( $block['moduleId'] ) ? (string) $block['moduleId'] : '' ) ) {
+					// Choices stay a list so "is" can match any one of them, as in the browser.
+					$out[ $fid ] = $flat;
+					continue;
+				}
+				$val = implode( ' ', $flat );
 			} else {
 				$val = is_scalar( $raw ) ? (string) $raw : '';
 			}
-			$out[ $fid ] = sanitize_text_field( $val );
+			if ( 'file-upload' === ( $block['moduleId'] ?? '' ) ) {
+				// Rules see the file names, as in the browser.
+				// phpcs:ignore WordPress.Security.NonceVerification.Missing -- resolved inside the nonce-verified submit handler.
+				$names = isset( $_FILES[ $name ]['name'] ) ? map_deep( (array) $_FILES[ $name ]['name'], 'sanitize_text_field' ) : array();
+				$val   = implode( ' ', array_filter( $names, 'is_string' ) );
+			}
+			$out[ $fid ] = \nexulesuite_\clean_plain_text( $val );
 		}
 	}
 
@@ -635,23 +744,329 @@ final class Shortcodes {
 	 */
 	private function eval_conditional_rule( array $rule, array $values ): bool {
 		$op     = isset( $rule['operator'] ) ? (string) $rule['operator'] : 'is';
-		$target = isset( $rule['value'] ) ? (string) $rule['value'] : '';
+		$target = \nexulesuite_\clean_plain_text( $rule['value'] ?? '' );
 		$fid    = isset( $rule['field'] ) ? (string) $rule['field'] : '';
-		$actual = isset( $values[ $fid ] ) ? (string) $values[ $fid ] : '';
-		$a = trim( function_exists( 'mb_strtolower' ) ? mb_strtolower( $actual ) : strtolower( $actual ) );
-		$t = trim( function_exists( 'mb_strtolower' ) ? mb_strtolower( $target ) : strtolower( $target ) );
+		$lower  = static function ( string $s ): string {
+			return trim( function_exists( 'mb_strtolower' ) ? mb_strtolower( $s ) : strtolower( $s ) );
+		};
+		$picked = isset( $values[ $fid ] ) ? $values[ $fid ] : '';
+		$actual = is_array( $picked ) ? implode( ',', $picked ) : (string) $picked;
+		$a      = $lower( $actual );
+		$t      = $lower( $target );
+		if ( is_array( $picked ) && ! empty( $picked ) && ( 'is' === $op || 'is_not' === $op ) ) {
+			$has = in_array( $t, array_map( $lower, $picked ), true );
+			return 'is' === $op ? $has : ! $has;
+		}
+		$ca = $this->conditional_comparable( $actual );
+		$ct = $this->conditional_comparable( $target );
 		switch ( $op ) {
 			case 'is':           return $a === $t;
 			case 'is_not':       return $a !== $t;
 			case 'contains':     return '' !== $t && false !== strpos( $a, $t );
 			case 'starts_with':  return '' !== $t && 0 === strpos( $a, $t );
 			case 'ends_with':    return '' !== $t && substr( $a, -strlen( $t ) ) === $t;
-			case 'greater_than': return is_numeric( $actual ) && is_numeric( $target ) && (float) $actual > (float) $target;
-			case 'less_than':    return is_numeric( $actual ) && is_numeric( $target ) && (float) $actual < (float) $target;
+			case 'greater_than': return null !== $ca && null !== $ct && $ca > $ct;
+			case 'less_than':    return null !== $ca && null !== $ct && $ca < $ct;
 			case 'is_empty':     return '' === trim( $actual );
 			case 'is_not_empty': return '' !== trim( $actual );
 		}
 		return false;
+	}
+
+	/**
+	 * Number, date or time as a comparable number; null for anything else.
+	 * Mirrors conditionalToComparable() in forms-runtime.js.
+	 *
+	 * @param string $raw Raw value.
+	 * @return float|null
+	 */
+	private function conditional_comparable( string $raw ): ?float {
+		$raw = trim( $raw );
+		if ( preg_match( '/^-?\d+(\.\d+)?$/', $raw ) ) {
+			return (float) $raw;
+		}
+		if ( preg_match( '/^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2}))?/', $raw, $m ) ) {
+			return (float) gmmktime( (int) ( $m[4] ?? 0 ), (int) ( $m[5] ?? 0 ), 0, (int) $m[2], (int) $m[3], (int) $m[1] );
+		}
+		if ( preg_match( '#^(\d{1,2})/(\d{1,2})/(\d{4})$#', $raw, $m ) ) {
+			return (float) gmmktime( 0, 0, 0, (int) $m[1], (int) $m[2], (int) $m[3] );
+		}
+		if ( preg_match( '/^(\d{1,2}):(\d{2})$/', $raw, $m ) ) {
+			return (float) ( (int) $m[1] * 3600 + (int) $m[2] * 60 );
+		}
+		return null;
+	}
+
+	/**
+	 * Every field block of a form, with layout columns unwrapped.
+	 *
+	 * @param array<int,mixed> $blocks Blocks.
+	 * @return array<int,array<string,mixed>>
+	 */
+	private function flatten_field_blocks( array $blocks ): array {
+		$out = array();
+		foreach ( $blocks as $block ) {
+			if ( ! is_array( $block ) ) {
+				continue;
+			}
+			if ( isset( $block['layout'] ) && is_array( $block['layout'] ) ) {
+				foreach ( ( isset( $block['layout']['items'] ) && is_array( $block['layout']['items'] ) ? $block['layout']['items'] : array() ) as $col ) {
+					if ( is_array( $col ) ) {
+						$out = array_merge( $out, $this->flatten_field_blocks( $col ) );
+					}
+				}
+				continue;
+			}
+			$out[] = $block;
+		}
+		return $out;
+	}
+
+	/**
+	 * @param array<string,mixed> $form Form definition.
+	 * @return array<int,array<string,mixed>>
+	 */
+	private function form_field_blocks( array $form ): array {
+		$out = array();
+		foreach ( ( isset( $form['steps'] ) && is_array( $form['steps'] ) ? $form['steps'] : array() ) as $step ) {
+			if ( is_array( $step ) && isset( $step['fields'] ) && is_array( $step['fields'] ) ) {
+				$out = array_merge( $out, $this->flatten_field_blocks( $step['fields'] ) );
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * Input names of fields their show/hide rules keep off the page. Blanks their values in $values.
+	 *
+	 * @param array<string,mixed>                    $form   Form definition.
+	 * @param array<string,string|array<int,string>> $values Values by field id (by reference).
+	 * @return array<int,string>
+	 */
+	private function conditionally_hidden_input_names( array $form, array &$values ): array {
+		$fields = $this->form_field_blocks( $form );
+		$all    = $values;
+		$hidden = array();
+		// Repeat so a rule that depends on a hidden field settles.
+		for ( $pass = 0, $max = count( $fields ); $pass <= $max; $pass++ ) {
+			$now = array();
+			foreach ( $fields as $field ) {
+				$cond = $field['settings']['conditional'] ?? array();
+				if ( ! is_array( $cond ) || empty( $cond['enabled'] ) || empty( $cond['rules'] ) ) {
+					continue;
+				}
+				$met = $this->eval_conditional_set( $cond, $values );
+				if ( ( 'hide' === ( $cond['action'] ?? 'show' ) ) ? $met : ! $met ) {
+					$now[ (string) ( $field['id'] ?? '' ) ] = $this->compute_st_input_name( $field );
+				}
+			}
+			$values = $all;
+			foreach ( array_keys( $now ) as $fid ) {
+				$values[ $fid ] = '';
+			}
+			if ( $now === $hidden ) {
+				break;
+			}
+			$hidden = $now;
+		}
+		return array_values( $hidden );
+	}
+
+	/**
+	 * Checks the files of every visible upload field.
+	 *
+	 * @param array<string,mixed> $form    Form definition.
+	 * @param array<int,string>   $hidden  Input names to skip.
+	 * @param array<int,array{label:string,attach:bool,files:array<int,array{name:string,tmp:string,size:int,type:string}>}> $uploads Accepted files per field (by reference).
+	 * @return string Message for the visitor, or empty when all is well.
+	 */
+	private function read_uploaded_files( array $form, array $hidden, array &$uploads ): string {
+		foreach ( $this->form_field_blocks( $form ) as $field ) {
+			$name = $this->compute_st_input_name( $field );
+			if ( 'file-upload' !== ( $field['moduleId'] ?? '' ) || in_array( $name, $hidden, true ) ) {
+				continue;
+			}
+			$settings = isset( $field['settings'] ) && is_array( $field['settings'] ) ? $field['settings'] : array();
+			$label    = isset( $settings['label'] ) ? \nexulesuite_\clean_plain_text( (string) $settings['label'] ) : '';
+			if ( '' === $label ) {
+				$label = $this->default_module_label( 'file-upload' );
+			}
+			$files = array();
+			$error = \nexulesuite_\Core\Form_Files::read( $name, $settings, $label, $files );
+			if ( '' !== $error ) {
+				return $error;
+			}
+			if ( empty( $files ) ) {
+				if ( ! empty( $settings['required'] ) ) {
+					/* translators: %s: field label */
+					return sprintf( __( 'Please choose a file for "%s".', 'nexus-lead-suite' ), $label );
+				}
+				continue;
+			}
+			$uploads[] = array(
+				'label'  => $label,
+				'attach' => \nexulesuite_\Core\Form_Files::rules( $settings )['attach'],
+				'files'  => $files,
+			);
+		}
+		return '';
+	}
+
+	/**
+	 * Applies the rules the browser applies (required, email, number, date, phone format).
+	 *
+	 * @param array<string,mixed> $form   Form definition.
+	 * @param array<int,string>   $hidden Input names to skip.
+	 * @return string Message for the visitor, or empty when the input is fine.
+	 */
+	private function validate_form_submission( array $form, array $hidden ): string {
+		$no_input = array( 'recaptcha', 'cloudflare', 'html', 'section', 'hidden', 'postdata', 'stripe', 'paypal', 'esignature', 'field-group', 'file-upload', 'calculations' );
+		foreach ( $this->form_field_blocks( $form ) as $field ) {
+			$module = isset( $field['moduleId'] ) ? sanitize_text_field( (string) $field['moduleId'] ) : '';
+			$name   = $this->compute_st_input_name( $field );
+			if ( '' === $module || in_array( $module, $no_input, true ) || in_array( $name, $hidden, true ) ) {
+				continue;
+			}
+			$settings = isset( $field['settings'] ) && is_array( $field['settings'] ) ? $field['settings'] : array();
+			$required = ! empty( $settings['required'] );
+			$label    = isset( $settings['label'] ) ? \nexulesuite_\clean_plain_text( (string) $settings['label'] ) : '';
+			if ( '' === $label ) {
+				$label = 'terms-conditions' === $module ? __( 'Terms & consent', 'nexus-lead-suite' ) : $this->default_module_label( $module );
+			}
+			// phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- called only from the nonce-verified AJAX handler; clean_plain_textarea() sanitizes.
+			$raw     = isset( $_POST[ $name ] ) ? map_deep( wp_unslash( $_POST[ $name ] ), '\nexulesuite_\clean_plain_textarea' ) : '';
+			$missing = false;
+
+			if ( 'name' === $module || 'address' === $module ) {
+				$parts = 'name' === $module ? $this->name_subpart_labels_from_settings( $settings ) : $this->address_subpart_labels_from_settings( $settings );
+				$need  = 'name' === $module ? array( 'first', 'last' ) : array( 'address1' );
+				$conf  = $settings[ 'name' === $module ? 'nameParts' : 'addressParts' ] ?? array();
+				foreach ( $need as $key ) {
+					// A part whose label was emptied is not printed, so it cannot be demanded.
+					if ( ! isset( $parts[ $key ] ) || ( isset( $conf[ $key ]['label'] ) && '' === trim( (string) $conf[ $key ]['label'] ) ) ) {
+						continue;
+					}
+					$part = is_array( $raw ) && isset( $raw[ $key ] ) && is_string( $raw[ $key ] ) ? $raw[ $key ] : '';
+					if ( '' === trim( $part ) ) {
+						$missing = true;
+					}
+				}
+			} elseif ( is_array( $raw ) ) {
+				$missing = array() === array_filter( $raw, static function ( $v ): bool {
+					return is_string( $v ) && '' !== trim( $v );
+				} );
+			} else {
+				$missing = '' === trim( (string) $raw );
+			}
+
+			if ( $required && $missing ) {
+				/* translators: %s: field label */
+				return sprintf( __( 'Please fill in "%s".', 'nexus-lead-suite' ), $label );
+			}
+			if ( $missing || 'name' === $module || 'address' === $module ) {
+				continue;
+			}
+
+			$choices = $this->allowed_field_values( $module, $settings );
+			if ( is_array( $raw ) ) {
+				// Only a checkbox group sends a list, and only of the choices it was given.
+				$picked = array_filter( $raw, 'is_string' );
+				if ( 'checkbox' !== $module || count( $picked ) !== count( $raw ) || ( ! empty( $choices ) && array_diff( array_map( 'trim', $picked ), $choices ) ) ) {
+					/* translators: %s: field label */
+					return sprintf( __( 'Please check "%s".', 'nexus-lead-suite' ), $label );
+				}
+				continue;
+			}
+
+			$value = trim( (string) $raw );
+			$valid = empty( $choices ) || in_array( $value, $choices, true );
+			if ( 'email' === $module ) {
+				$valid = (bool) is_email( $value );
+			} elseif ( 'slider' === $module ) {
+				$range = $this->slider_range( $settings );
+				$valid = is_numeric( $value ) && (float) $value >= $range['min'] && (float) $value <= $range['max'];
+			} elseif ( in_array( $module, array( 'number', 'currency' ), true ) ) {
+				$valid = is_numeric( $value );
+			} elseif ( 'date' === $module ) {
+				$valid = 1 === preg_match( '#^(\d{2})/(\d{2})/(\d{4})$#', $value, $m )
+					&& ( checkdate( (int) $m[1], (int) $m[2], (int) $m[3] ) || checkdate( (int) $m[2], (int) $m[1], (int) $m[3] ) );
+			} elseif ( 'phone' === $module ) {
+				$pv    = isset( $settings['phoneValidation'] ) && is_array( $settings['phoneValidation'] ) ? $settings['phoneValidation'] : array();
+				$type  = (string) ( $pv['type'] ?? 'none' );
+				$limit = (int) ( $pv['characterLimit'] ?? 0 );
+				if ( 'national' === $type ) {
+					$valid = 1 === preg_match( '/^[0-9]{10,15}$/', $value );
+				} elseif ( 'international' === $type ) {
+					$valid = 1 === preg_match( '/^\+?[0-9]{10,20}$/', $value );
+				} elseif ( 'character_limit' === $type && $limit >= 1 && $limit <= 64 ) {
+					$valid = $limit === mb_strlen( $value );
+				}
+			}
+			if ( ! $valid ) {
+				/* translators: %s: field label */
+				return sprintf( __( 'Please check "%s".', 'nexus-lead-suite' ), $label );
+			}
+		}
+		return '';
+	}
+
+	/**
+	 * Values a visitor can pick in a choice field; empty when any answer is allowed.
+	 *
+	 * @param string              $module   Module id.
+	 * @param array<string,mixed> $settings Field settings.
+	 * @return array<int,string>
+	 */
+	private function allowed_field_values( string $module, array $settings ): array {
+		if ( 'rating' === $module ) {
+			return array_map( 'strval', range( 1, $this->rating_max( $settings ) ) );
+		}
+		if ( ! in_array( $module, array( 'dropdown', 'radio', 'checkbox' ), true ) ) {
+			return array();
+		}
+		$out = array();
+		foreach ( ( isset( $settings['options'] ) && is_array( $settings['options'] ) ? $settings['options'] : array() ) as $opt ) {
+			if ( is_array( $opt ) ) {
+				$out[] = \nexulesuite_\clean_plain_text( $opt['value'] ?? ( $opt['label'] ?? '' ) );
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * Number of stars of a rating field.
+	 *
+	 * @param array<string,mixed> $settings Field settings.
+	 * @return int
+	 */
+	private function rating_max( array $settings ): int {
+		return isset( $settings['max'] ) ? max( 1, min( 10, (int) $settings['max'] ) ) : 5;
+	}
+
+	/**
+	 * Limits of a slider field, always usable (min below max, step above zero).
+	 *
+	 * @param array<string,mixed> $settings Field settings.
+	 * @return array{min:float,max:float,step:float,value:float}
+	 */
+	private function slider_range( array $settings ): array {
+		$min  = isset( $settings['min'] ) ? (float) $settings['min'] : 0.0;
+		$max  = isset( $settings['max'] ) ? (float) $settings['max'] : 100.0;
+		$step = isset( $settings['step'] ) ? (float) $settings['step'] : 1.0;
+		if ( $max <= $min ) {
+			$max = $min + 100;
+		}
+		if ( $step <= 0 ) {
+			$step = 1.0;
+		}
+		$value = isset( $settings['defaultValue'] ) && is_numeric( $settings['defaultValue'] ) ? (float) $settings['defaultValue'] : $min;
+
+		return array(
+			'min'   => $min,
+			'max'   => $max,
+			'step'  => $step,
+			'value' => max( $min, min( $max, $value ) ),
+		);
 	}
 
 	/**
@@ -836,8 +1251,23 @@ final class Shortcodes {
 
 		return array(
 			'siteKey' => isset( $opt['siteKey'] ) ? sanitize_text_field( (string) $opt['siteKey'] ) : '',
-			'secret'  => isset( $opt['secretKey'] ) ? trim( (string) $opt['secretKey'] ) : '',
+			'secret'  => $this->read_captcha_secret( $opt ),
 		);
+	}
+
+	/**
+	 * Captcha secret in plain text; it is stored encrypted, or plain by an earlier version.
+	 *
+	 * @param array<string,mixed> $opt Stored keys.
+	 * @return string
+	 */
+	private function read_captcha_secret( array $opt ): string {
+		if ( empty( $opt['secretKey'] ) ) {
+			return '';
+		}
+		require_once nexulesuite_PLUGIN_DIR . 'core/class-mailer.php';
+
+		return trim( \nexulesuite_\Mailer::decrypt_secret( trim( (string) $opt['secretKey'] ) ) );
 	}
 
 	/**
@@ -863,7 +1293,7 @@ final class Shortcodes {
 
 		$cached = array(
 			'siteKey'          => isset( $opt['siteKey'] ) ? sanitize_text_field( (string) $opt['siteKey'] ) : '',
-			'secret'           => isset( $opt['secretKey'] ) ? trim( (string) $opt['secretKey'] ) : '',
+			'secret'           => $this->read_captcha_secret( $opt ),
 			'apiVersion'       => $api,
 			'scoreThreshold'   => $score,
 		);
@@ -1183,11 +1613,11 @@ final class Shortcodes {
 			$parts = array();
 			foreach ( $value as $k => $v ) {
 				$v = wp_unslash( $v );
-				$parts[] = sanitize_text_field( (string) $k ) . ' → ' . $this->flatten_post_value_for_email( $v );
+				$parts[] = \nexulesuite_\clean_plain_text( (string) $k ) . ' → ' . $this->flatten_post_value_for_email( $v );
 			}
 			return implode( '; ', $parts );
 		}
-		$s = sanitize_textarea_field( (string) $value );
+		$s = \nexulesuite_\clean_plain_textarea( (string) $value );
 		if ( strlen( $s ) > 2000 ) {
 			$s = substr( $s, 0, 2000 ) . '…';
 		}
@@ -1272,7 +1702,7 @@ final class Shortcodes {
 			if ( ! $enabled ) {
 				continue;
 			}
-			$lbl          = isset( $part['label'] ) ? sanitize_text_field( (string) $part['label'] ) : '';
+			$lbl          = isset( $part['label'] ) ? \nexulesuite_\clean_plain_text( (string) $part['label'] ) : '';
 			$out[ $key ] = '' !== $lbl ? $lbl : $default[ $key ];
 		}
 
@@ -1300,7 +1730,7 @@ final class Shortcodes {
 			if ( ! $enabled ) {
 				continue;
 			}
-			$lbl          = isset( $part['label'] ) ? sanitize_text_field( (string) $part['label'] ) : '';
+			$lbl          = isset( $part['label'] ) ? \nexulesuite_\clean_plain_text( (string) $part['label'] ) : '';
 			$out[ $key ] = '' !== $lbl ? $lbl : $fallback;
 		}
 
@@ -1365,7 +1795,7 @@ final class Shortcodes {
 		}
 
 		$settings = isset( $field['settings'] ) && is_array( $field['settings'] ) ? $field['settings'] : array();
-		$label    = isset( $settings['label'] ) ? sanitize_text_field( (string) $settings['label'] ) : '';
+		$label    = isset( $settings['label'] ) ? \nexulesuite_\clean_plain_text( (string) $settings['label'] ) : '';
 		if ( '' === $label && 'terms-conditions' !== $module_id ) {
 			$label = $this->default_module_label( $module_id );
 		}
@@ -1413,6 +1843,15 @@ final class Shortcodes {
 	}
 
 	/**
+	 * What is stored, e-mailed and exported instead of a password a visitor typed.
+	 *
+	 * @return string
+	 */
+	private static function hidden_answer(): string {
+		return __( '(filled in, not stored)', 'nexus-lead-suite' );
+	}
+
+	/**
 	 * Formats a POST value for a display cell (single line where possible).
 	 *
 	 * @param mixed               $value Raw (unslashed).
@@ -1424,20 +1863,22 @@ final class Shortcodes {
 		if ( is_array( $value ) ) {
 			$bits = array();
 			foreach ( $value as $k => $v ) {
-				$v = wp_unslash( $v );
-				if ( is_array( $v ) ) {
-					$bits[] = sanitize_text_field( (string) $k ) . ': ' . $this->flatten_post_value_for_email( $v );
+				if ( ! is_array( $v ) && is_int( $k ) ) {
+					// Checkbox choices: a plain list, without array positions.
+					$bits[] = \nexulesuite_\clean_plain_textarea( (string) $v );
+				} elseif ( is_array( $v ) ) {
+					$bits[] = \nexulesuite_\clean_plain_text( (string) $k ) . ': ' . $this->flatten_post_value_for_email( $v );
 				} else {
-					$bits[] = sanitize_text_field( (string) $k ) . ': ' . sanitize_textarea_field( (string) $v );
+					$bits[] = \nexulesuite_\clean_plain_text( (string) $k ) . ': ' . \nexulesuite_\clean_plain_textarea( (string) $v );
 				}
 			}
 
-			return implode( '; ', $bits );
+			return implode( array_keys( $value ) === range( 0, count( $value ) - 1 ) ? ', ' : '; ', $bits );
 		}
 
-		$s = sanitize_textarea_field( (string) $value );
-		if ( strlen( $s ) > 4000 ) {
-			$s = substr( $s, 0, 4000 ) . '…';
+		$s = \nexulesuite_\clean_plain_textarea( (string) $value );
+		if ( mb_strlen( $s ) > 4000 ) {
+			$s = mb_substr( $s, 0, 4000 ) . '…';
 		}
 
 		$mod = isset( $meta['module'] ) ? (string) $meta['module'] : '';
@@ -1451,10 +1892,11 @@ final class Shortcodes {
 	/**
 	 * Rows for HTML email + activity log (label/value already human-oriented).
 	 *
-	 * @param array<string,mixed> $form Form.
+	 * @param array<string,mixed> $form   Form.
+	 * @param array<int,string>   $hidden Input names hidden by show/hide rules.
 	 * @return array<int,array{label:string,value:string}>
 	 */
-	private function collect_form_submission_display_rows( array $form ): array {
+	private function collect_form_submission_display_rows( array $form, array $hidden = array() ): array {
 		$meta_map = $this->build_form_field_post_meta_map( $form );
 		$skip      = array(
 			'nexulesuite_form_nonce',
@@ -1467,7 +1909,8 @@ final class Shortcodes {
 		);
 		$skip_like = array( 'g-recaptcha-response', 'h-captcha-response', 'cf-turnstile-response' );
 
-		$rows = array();
+		$rows    = array();
+		$unknown = 0;
 		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- called only from nonce-verified AJAX handler.
 		foreach ( $_POST as $key => $value ) {
 			if ( ! is_string( $key ) ) {
@@ -1477,7 +1920,7 @@ final class Shortcodes {
 			if ( '' === $key ) {
 				continue;
 			}
-			if ( in_array( $key, $skip, true ) || str_starts_with( $key, '_' ) ) {
+			if ( in_array( $key, $skip, true ) || in_array( $key, $hidden, true ) || str_starts_with( $key, '_' ) ) {
 				continue;
 			}
 			if ( in_array( $key, $skip_like, true ) ) {
@@ -1485,6 +1928,16 @@ final class Shortcodes {
 			}
 
 			if ( ! isset( $meta_map[ $key ] ) ) {
+				/*
+				 * Not one of this form's fields. Only our own field names are kept (a cached page can
+				 * still show a field that was removed a moment ago); anything else was added by hand.
+				 */
+				if ( ! preg_match( '/^st_[a-z0-9_]{1,120}$/', $key ) || ++$unknown > 20 || str_starts_with( $key, 'st_file_upload' ) ) {
+					continue;
+				}
+				if ( str_starts_with( $key, 'st_password_' ) ) {
+					$value = '' !== $value ? self::hidden_answer() : '';
+				}
 				$rows[] = array(
 					'label' => $this->fallback_label_for_post_key( $key ),
 					'value' => $this->format_post_value_for_submission_cell( $value, array( 'module' => '' ) ),
@@ -1493,6 +1946,12 @@ final class Shortcodes {
 			}
 
 			$meta = $meta_map[ $key ];
+			if ( 'file-upload' === ( $meta['module'] ?? '' ) ) {
+				continue; // Comes from the uploaded files, never from posted text.
+			}
+			if ( 'password' === ( $meta['module'] ?? '' ) && '' !== $value ) {
+				$value = self::hidden_answer();
+			}
 			$type = isset( $meta['type'] ) ? (string) $meta['type'] : 'scalar';
 
 			if ( 'compound_name' === $type && is_array( $value ) ) {
@@ -1503,7 +1962,7 @@ final class Shortcodes {
 					if ( ! isset( $enabled[ $subk ] ) ) {
 						continue;
 					}
-					$vv = isset( $value[ $subk ] ) ? sanitize_text_field( (string) $value[ $subk ] ) : '';
+					$vv = isset( $value[ $subk ] ) && is_scalar( $value[ $subk ] ) ? \nexulesuite_\clean_plain_text( (string) $value[ $subk ] ) : '';
 					if ( '' !== $vv ) {
 						$bits[] = $vv;
 					}
@@ -1521,7 +1980,7 @@ final class Shortcodes {
 				$parts  = isset( $meta['parts'] ) && is_array( $meta['parts'] ) ? $meta['parts'] : array();
 				$chunks = array();
 				foreach ( $parts as $subk => $sublabel ) {
-					$vv = isset( $value[ $subk ] ) ? sanitize_text_field( (string) $value[ $subk ] ) : '';
+					$vv = isset( $value[ $subk ] ) && is_scalar( $value[ $subk ] ) ? \nexulesuite_\clean_plain_text( (string) $value[ $subk ] ) : '';
 					if ( '' !== $vv ) {
 						$chunks[] = $sublabel . ': ' . $vv;
 					}
@@ -1565,67 +2024,69 @@ final class Shortcodes {
 		$site_name = wp_strip_all_tags( $site_name );
 		$form_name = wp_strip_all_tags( $form_name );
 		$form_id   = wp_strip_all_tags( $form_id );
-		$initial   = '' !== $site_name ? strtoupper( function_exists( 'mb_substr' ) ? mb_substr( $site_name, 0, 1 ) : substr( $site_name, 0, 1 ) ) : 'N';
 		$home      = home_url( '/' );
-		$year      = gmdate( 'Y' );
+		$font      = "Inter,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
 
+		// UI Kit email: dark header with the site name, one heading, label/value rows, one button, quiet footer.
 		ob_start();
-		echo '<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width,initial-scale=1" /></head>';
-		echo '<body style="margin:0;padding:0;background-color:#eef2ff;">';
-		echo '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#eef2ff;padding:24px 10px;font-family:\'Segoe UI\',Roboto,Helvetica,Arial,sans-serif;"><tr><td align="center">';
-		echo '<table role="presentation" width="600" cellspacing="0" cellpadding="0" border="0" style="max-width:600px;width:100%;background:#ffffff;border-radius:16px;overflow:hidden;border:1px solid #e2e8f0;">';
+		echo '<!DOCTYPE html><html lang="' . esc_attr( get_bloginfo( 'language' ) ) . '"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width,initial-scale=1" /></head>';
+		echo '<body style="margin:0;padding:0;background-color:#f4f5fa;">';
+		echo '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#f4f5fa;padding:24px 12px;font-family:' . esc_attr( $font ) . ';"><tr><td align="center">';
+		echo '<table role="presentation" width="560" cellspacing="0" cellpadding="0" border="0" style="max-width:560px;width:100%;background:#ffffff;border-radius:12px;overflow:hidden;border:1px solid #e1e5ef;text-align:left;">';
 
-		// Header: site initial badge + name (left), SUBMISSION pill (right), indigo accent line.
-		echo '<tr><td style="background:#0f172a;border-bottom:3px solid #4f46e5;padding:22px 26px;">';
-		echo '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0"><tr>';
-		echo '<td align="left" style="vertical-align:middle;"><table role="presentation" cellspacing="0" cellpadding="0" border="0"><tr>';
-		echo '<td style="background:#4f46e5;border-radius:9px;width:40px;height:40px;text-align:center;vertical-align:middle;color:#ffffff;font:700 18px \'Segoe UI\',Arial,sans-serif;">' . esc_html( $initial ) . '</td>';
-		echo '<td style="padding-left:12px;color:#f8fafc;font:700 17px \'Segoe UI\',Arial,sans-serif;vertical-align:middle;">' . esc_html( $site_name ) . '</td>';
-		echo '</tr></table></td>';
-		echo '<td align="right" style="vertical-align:middle;"><span style="display:inline-block;padding:6px 14px;border:1px solid #334155;border-radius:999px;color:#94a3b8;font:700 11px Arial,sans-serif;letter-spacing:0.1em;">' . esc_html__( 'SUBMISSION', 'nexus-lead-suite' ) . '</span></td>';
-		echo '</tr></table></td></tr>';
+		echo '<tr><td style="background:#151a2d;padding:18px 28px;color:#ffffff;font-size:16px;font-weight:600;line-height:1.5;">' . esc_html( $site_name ) . '</td></tr>';
 
-		// Body: eyebrow, form name heading, intro, then the real submitted fields.
-		echo '<tr><td style="padding:32px 28px 8px;color:#475569;font:15px/1.65 \'Segoe UI\',Arial,sans-serif;">';
-		echo '<p style="margin:0 0 8px;font:700 12px Arial,sans-serif;letter-spacing:0.1em;text-transform:uppercase;color:#4f46e5;">' . esc_html__( 'New submission', 'nexus-lead-suite' ) . '</p>';
-		echo '<p style="margin:0 0 14px;font:800 24px \'Segoe UI\',Arial,sans-serif;color:#0f172a;line-height:1.25;">' . esc_html( $form_name ) . '</p>';
-		echo '<p style="margin:0 0 26px;">' . esc_html__( 'A new response was submitted on your site. The full details are below.', 'nexus-lead-suite' ) . '</p>';
+		echo '<tr><td style="padding:28px;color:#151a2d;font-size:14px;line-height:1.5;">';
+		echo '<h1 style="margin:0;font-size:22px;font-weight:600;line-height:1.3;color:#151a2d;">' . esc_html(
+			/* translators: %s: form name */
+			sprintf( __( 'New submission from %s', 'nexus-lead-suite' ), $form_name )
+		) . '</h1>';
+		echo '<table width="100%" cellspacing="0" cellpadding="0" border="0" style="margin-top:16px;">';
 
-		echo '<p style="margin:0 0 12px;font:700 12px Arial,sans-serif;letter-spacing:0.06em;color:#94a3b8;text-transform:uppercase;">' . esc_html__( 'Submission details', 'nexus-lead-suite' ) . '</p>';
-		echo '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="border:1px solid #e2e8f0;border-radius:12px;overflow:hidden;">';
-
-		$n = count( $rows );
+		$rows[] = array(
+			'label' => __( 'Submitted', 'nexus-lead-suite' ),
+			'value' => $submitted_at,
+		);
+		$n      = count( $rows );
 		foreach ( $rows as $i => $row ) {
 			$lb = isset( $row['label'] ) ? (string) $row['label'] : '';
 			$vl = isset( $row['value'] ) ? (string) $row['value'] : '';
-			$br = ( $i < $n - 1 ) ? 'border-bottom:1px solid #e2e8f0;' : '';
+			$br = ( $i < $n - 1 ) ? 'border-bottom:1px solid #e1e5ef;' : '';
 
 			echo '<tr>';
-			echo '<td valign="top" width="38%" style="padding:14px 16px;' . esc_attr( $br ) . 'background:#f8fafc;font:600 13px Arial,sans-serif;color:#64748b;">' . esc_html( $lb ) . '</td>';
-			echo '<td valign="top" style="padding:14px 16px;' . esc_attr( $br ) . 'font:14px \'Segoe UI\',Arial,sans-serif;color:#0f172a;word-break:break-word;">' . nl2br( esc_html( $vl ), false ) . '</td>';
+			echo '<th scope="row" align="left" valign="top" width="34%" style="padding:12px 16px 12px 0;' . esc_attr( $br ) . 'font-size:14px;font-weight:600;color:#151a2d;">' . esc_html( $lb ) . '</th>';
+			echo '<td valign="top" style="padding:12px 0;' . esc_attr( $br ) . 'font-size:14px;color:#151a2d;word-break:break-word;">';
+			if ( ! empty( $row['files'] ) ) {
+				foreach ( $row['files'] as $file ) {
+					echo '<div><a href="' . esc_url( \nexulesuite_\Core\Form_Files::url( (string) $file['key'] ) ) . '" style="color:#3b3fd8;">' . esc_html( (string) $file['name'] ) . '</a> <span style="color:#5b6778;">(' . esc_html( (string) size_format( (int) $file['size'] ) ) . ')</span></div>';
+				}
+				echo '<div style="font-size:13px;color:#5b6778;">' . esc_html__( 'Log in as an administrator to download.', 'nexus-lead-suite' ) . '</div>';
+			} else {
+				echo nl2br( esc_html( $vl ), false );
+			}
+			echo '</td>';
 			echo '</tr>';
 		}
 
 		echo '</table>';
 
 		if ( '' !== $page_url ) {
-			echo '<table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin-top:26px;"><tr><td style="border-radius:10px;background:#4f46e5;">';
-			echo '<a href="' . esc_url( $page_url ) . '" style="display:inline-block;padding:13px 24px;color:#ffffff;font:700 14px Arial,sans-serif;text-decoration:none;border-radius:10px;">' . esc_html__( 'View related page', 'nexus-lead-suite' ) . ' &#8594;</a>';
+			echo '<table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin-top:20px;"><tr><td style="border-radius:8px;background:#3b3fd8;">';
+			echo '<a href="' . esc_url( $page_url ) . '" style="display:inline-block;padding:12px 22px;color:#ffffff;font-size:16px;font-weight:600;text-decoration:none;border-radius:8px;">' . esc_html__( 'View related page', 'nexus-lead-suite' ) . '</a>';
 			echo '</td></tr></table>';
 		}
 		echo '</td></tr>';
 
-		// Footer.
-		echo '<tr><td style="padding:24px 28px 26px;">';
-		echo '<div style="border-top:1px solid #e2e8f0;padding-top:20px;font:13px/1.6 Arial,sans-serif;color:#94a3b8;">';
-		echo '<p style="margin:0 0 10px;">' . sprintf(
-			/* translators: %s: linked site name */
-			esc_html__( 'This response was submitted on %s.', 'nexus-lead-suite' ),
-			'<a href="' . esc_url( $home ) . '" style="color:#4f46e5;text-decoration:none;font-weight:600;">' . esc_html( $site_name ) . '</a>'
-		) . '</p>';
-		echo '<p style="margin:0 0 8px;">' . esc_html( sprintf( /* translators: 1: form id, 2: datetime */ __( 'Form ID: %1$s · Submitted: %2$s', 'nexus-lead-suite' ), $form_id, $submitted_at ) ) . '</p>';
-		echo '<p style="margin:0;color:#cbd5e1;font-size:12px;">&copy; ' . esc_html( $year ) . ' ' . esc_html( $site_name ) . '. ' . esc_html__( 'All rights reserved.', 'nexus-lead-suite' ) . '</p>';
-		echo '</div></td></tr>';
+		echo '<tr><td style="padding:16px 28px;border-top:1px solid #e1e5ef;font-size:13px;line-height:1.5;color:#5b6778;">';
+		echo wp_kses_post(
+			sprintf(
+				/* translators: 1: linked site address, 2: form id */
+				__( 'Sent from %1$s · Form ID: %2$s', 'nexus-lead-suite' ),
+				'<a href="' . esc_url( $home ) . '" style="color:#3b3fd8;text-decoration:none;">' . esc_html( untrailingslashit( preg_replace( '#^https?://#', '', $home ) ) ) . '</a>',
+				esc_html( $form_id )
+			)
+		);
+		echo '</td></tr>';
 
 		echo '</table></td></tr></table></body></html>';
 
@@ -1654,8 +2115,8 @@ final class Shortcodes {
 			if ( stripos( $key, 'mail' ) === false && stripos( $key, 'email' ) === false ) {
 				continue;
 			}
-			$e = sanitize_email( trim( $value ) );
-			if ( $e && is_email( $e ) ) {
+			$e = is_email( trim( $value ) );
+			if ( $e ) {
 				return $e;
 			}
 		}
@@ -1665,8 +2126,9 @@ final class Shortcodes {
 			if ( ! is_string( $value ) ) {
 				continue;
 			}
-			$e = sanitize_email( trim( $value ) );
-			if ( $e && is_email( $e ) ) {
+			// The whole value must be an address: sanitize_email() would build one out of a sentence.
+			$e = is_email( trim( $value ) );
+			if ( $e ) {
 				return $e;
 			}
 		}
@@ -1793,8 +2255,11 @@ final class Shortcodes {
 			if ( '' === $buf ) {
 				continue;
 			}
-			$discard = \nexulesuite_\expand_popup_body_shortcodes( $buf );
+			// A dry run must not leave "chat already on this page" marks behind.
+			$chat_state = array( self::$suppress_floating_livechat, self::$inline_chat_rendered );
+			$discard    = \nexulesuite_\expand_popup_body_shortcodes( $buf );
 			unset( $discard );
+			list( self::$suppress_floating_livechat, self::$inline_chat_rendered ) = $chat_state;
 		}
 	}
 
@@ -1929,7 +2394,8 @@ final class Shortcodes {
 		if ( ! is_array( $popups ) || empty( $popups ) ) {
 			return;
 		}
-		foreach ( $popups as $popup ) {
+		$on_page = $this->filter_popups_for_current_request( $popups );
+		foreach ( $on_page as $popup ) {
 			$content = isset( $popup['content'] ) ? (string) $popup['content'] : '';
 			if ( strpos( $content, '[' ) !== false ) {
 				self::$did_render = true;
@@ -1945,7 +2411,7 @@ final class Shortcodes {
 		$auto_on = is_array( $general ) ? (bool) ( $general['enableAutoPopup'] ?? false ) : false;
 		$form_ids = is_array( $general ) ? $this->get_auto_popup_default_form_ids( $general ) : array();
 		if ( $auto_on && ! empty( $form_ids ) ) {
-			foreach ( $popups as $popup ) {
+			foreach ( $on_page as $popup ) {
 				if ( is_array( $popup ) && $this->popup_raw_has_auto_trigger( $popup ) ) {
 					self::$did_render = true;
 					break;
@@ -1977,7 +2443,14 @@ final class Shortcodes {
 	 */
 	private function livechat_embeds_shortcode(): bool {
 		$opt = get_option( self::GENERAL_SETTINGS_OPTION_KEY, array() );
-		if ( ! is_array( $opt ) || empty( $opt['enableLivechat'] ) || empty( $opt['aiEnabled'] ) ) {
+		if ( ! is_array( $opt ) || empty( $opt['enableLivechat'] ) ) {
+			return false;
+		}
+		// "popup:form:ID" on the first chat button opens a form inside the chat, with or without AI.
+		if ( str_starts_with( $this->get_livechat_inline_popup_ref(), 'form:' ) ) {
+			return true;
+		}
+		if ( empty( $opt['aiEnabled'] ) ) {
 			return false;
 		}
 		if ( false !== strpos( (string) ( $opt['aiContactShortcode'] ?? '' ), '[' ) ) {
@@ -2043,10 +2516,10 @@ final class Shortcodes {
 		/* ── Popup overlay CSS (wp_enqueue inline) ── */
 		$popup_css = '/* Nexus Lead Suite – Popup Overlay */
 		.nexulesuite_popup-overlay,.nexulesuite_popup-overlay .nexulesuite_popup,.nexulesuite_popup-overlay .nexulesuite_popup *{font-family:' . $popup_font_stack . '!important;}
-		.nexulesuite_popup-overlay{display:none;position:fixed;inset:0;z-index:999999;align-items:flex-start;justify-content:center;background:rgba(0,0,0,.55);padding:16px;overflow-y:auto;overscroll-behavior:contain;box-sizing:border-box;}
+		.nexulesuite_popup-overlay{display:none;position:fixed;inset:0;z-index:999999;align-items:flex-start;justify-content:center;background:rgba(21,26,45,.55);padding:16px;overflow-y:auto;overscroll-behavior:contain;box-sizing:border-box;}
 		.nexulesuite_popup-overlay.nexulesuite_popup--open{display:flex;}
 		/* margin:auto centres the dialog and, unlike align-items:center, keeps its top reachable when it is taller than the screen. */
-		.nexulesuite_popup{position:relative;width:100%;margin:auto;overflow:visible;box-shadow:0 24px 80px rgba(0,0,0,.28);animation:nexulesuite_pop-in .2s ease-out;box-sizing:border-box;}
+		.nexulesuite_popup{position:relative;width:100%;margin:auto;overflow:visible;box-shadow:0 24px 56px rgba(21,26,45,.24),0 4px 12px rgba(21,26,45,.08);animation:nexulesuite_pop-in .2s ease-out;box-sizing:border-box;}
 		@keyframes nexulesuite_pop-in{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
 		.nexulesuite_popup__close{position:absolute;top:10px;right:10px;display:flex;align-items:center;justify-content:center;border:none!important;cursor:pointer;line-height:1;z-index:2;border-radius:50%!important;padding:0!important;margin:0!important;box-sizing:border-box!important;min-width:0!important;min-height:0!important;aspect-ratio:1/1;flex:0 0 auto;box-shadow:none!important;transition:filter .15s ease;}
 		/* Invisible 44px hit area around the configured icon size. */
@@ -2056,10 +2529,10 @@ final class Shortcodes {
 		.nexulesuite_popup__close:focus-visible{outline:2px solid currentColor!important;outline-offset:2px!important;}
 		/* The configured corner radius lives on the dialog; the two panels have to follow it. */
 		.nexulesuite_popup__header{word-break:break-word;box-sizing:border-box;border-radius:inherit;border-bottom-left-radius:0;border-bottom-right-radius:0;}
-		.nexulesuite_popup__heading{margin:0;line-height:1.3;}
+		.nexulesuite_popup__heading{margin:0;padding-right:40px;line-height:1.3;font-weight:600;}
 		/* Theme heading rules would otherwise repaint and resize the title set in the builder. */
 		.nexulesuite_popup-overlay .nexulesuite_popup .nexulesuite_popup__heading :is(h1,h2,h3,h4,h5,h6,p){color:inherit;font-size:inherit;line-height:inherit;letter-spacing:normal;text-transform:none;margin:0;padding:0;}
-		.nexulesuite_popup__sub{margin-top:6px;opacity:.85;font-size:.875em;}
+		.nexulesuite_popup__sub{margin-top:4px;padding-right:40px;opacity:.88;font-size:16px;line-height:1.5;}
 		.nexulesuite_popup__body{word-break:break-word;box-sizing:border-box;text-align:start;border-radius:inherit;border-top-left-radius:0;border-top-right-radius:0;}
 		.nexulesuite_popup__body *{max-width:100%;}
 		.nexulesuite_popup__body>:first-child{margin-top:0;}
@@ -2093,22 +2566,22 @@ final class Shortcodes {
 			$trigger_key = '' !== $event_name ? $event_name : $popup_id;
 
 			$heading    = isset( $popup['heading'] ) ? (string) $popup['heading'] : '';
-			$sub        = isset( $popup['subHeading'] ) ? sanitize_text_field( (string) $popup['subHeading'] ) : '';
+			$sub        = isset( $popup['subHeading'] ) ? \nexulesuite_\clean_plain_text( $popup['subHeading'] ) : '';
 			$align      = isset( $popup['textAlign'] ) ? sanitize_text_field( (string) $popup['textAlign'] ) : 'left';
 			$content    = isset( $popup['content'] ) ? (string) $popup['content'] : '';
 
 			$style      = isset( $popup['style'] ) && is_array( $popup['style'] ) ? $popup['style'] : array();
 			$width      = max( 240, min( 1200, (int) ( $style['width'] ?? 600 ) ) );
 			$radius     = max( 0, min( 60, (int) ( $style['radius'] ?? 16 ) ) );
-			$padding    = max( 0, min( 80, (int) ( $style['padding'] ?? 30 ) ) );
-			$heading_bg = sanitize_hex_color( (string) ( $style['headingBgColor'] ?? '#1e3a8a' ) ) ?: '#1e3a8a';
+			$padding    = max( 0, min( 80, (int) ( $style['padding'] ?? 24 ) ) );
+			$heading_bg = sanitize_hex_color( (string) ( $style['headingBgColor'] ?? '#151a2d' ) ) ?: '#151a2d';
 			$heading_tc = sanitize_hex_color( (string) ( $style['headingTextColor'] ?? '#ffffff' ) ) ?: '#ffffff';
-			$heading_fs = max( 12, min( 64, (int) ( $style['headingFontSize'] ?? 20 ) ) );
+			$heading_fs = max( 12, min( 64, (int) ( $style['headingFontSize'] ?? 22 ) ) );
 			$body_bg    = sanitize_hex_color( (string) ( $style['bodyBgColor'] ?? '#ffffff' ) ) ?: '#ffffff';
 			$close_col  = sanitize_hex_color( (string) ( $style['closeIconColor'] ?? '#ffffff' ) ) ?: '#ffffff';
-			$close_bg   = sanitize_hex_color( (string) ( $style['closeIconBg'] ?? '#ff4444' ) ) ?: '#ff4444';
+			$close_bg   = sanitize_hex_color( (string) ( $style['closeIconBg'] ?? '#151a2d' ) ) ?: '#151a2d';
 			$close_size = max( 10, min( 48, (int) ( $style['closeIconSize'] ?? 20 ) ) );
-			$btn_color  = sanitize_hex_color( (string) ( $style['buttonColor'] ?? '#2563eb' ) ) ?: '#2563eb';
+			$btn_color  = sanitize_hex_color( (string) ( $style['buttonColor'] ?? '#3b3fd8' ) ) ?: '#3b3fd8';
 			$btn_width  = max( 10, min( 100, (int) ( $style['buttonWidth'] ?? 100 ) ) );
 
 			/* Sanitise trigger rules and serialize as JSON attribute. */
@@ -2161,7 +2634,10 @@ final class Shortcodes {
 
 			/* Render shortcodes so embedded forms display correctly (second pass for nested). */
 			$body_for_codes   = $this->sanitize_popup_body_before_shortcode( $content_for_render );
+			// A chat inside a closed popup does not replace the site-wide chat button.
+			$suppress_chat    = self::$suppress_floating_livechat;
 			$rendered_content = \nexulesuite_\expand_popup_body_shortcodes( $body_for_codes );
+			self::$suppress_floating_livechat = $suppress_chat;
 
 			$overlay_css_vars = sprintf(
 				'--nexulesuite_popup-form-btn-w:%d%%;--nexulesuite_popup-form-btn:%s;',
@@ -2170,7 +2646,7 @@ final class Shortcodes {
 			);
 
 			printf(
-				'<div class="nexulesuite_popup-overlay" id="nexulesuite_pop-%s" style="%s" data-popup-id="%s" data-event="%s" data-logic="%s" aria-hidden="true" aria-modal="true" role="dialog">',
+				'<div class="nexulesuite_popup-overlay" id="nexulesuite_pop-%1$s" aria-labelledby="nexulesuite_pop-%1$s-title" style="%2$s" data-popup-id="%3$s" data-event="%4$s" data-logic="%5$s" aria-hidden="true" aria-modal="true" role="dialog">',
 				esc_attr( $popup_id ),
 				esc_attr( $overlay_css_vars ),
 				esc_attr( $popup_id ),
@@ -2190,8 +2666,8 @@ final class Shortcodes {
 				esc_attr__( 'Close', 'nexus-lead-suite' ),
 				esc_attr( $close_bg ),
 				esc_attr( $close_col ),
-				absint( $close_size + 10 ),
-				absint( $close_size + 10 ),
+				absint( max( 44, $close_size + 10 ) ),
+				absint( max( 44, $close_size + 10 ) ),
 				absint( $close_size )
 			);
 
@@ -2203,7 +2679,7 @@ final class Shortcodes {
 				absint( $padding ),
 				esc_attr( $align )
 			);
-			printf( '<div class="nexulesuite_popup__heading" style="font-size:%dpx;">', absint( $heading_fs ) );
+			printf( '<div class="nexulesuite_popup__heading" id="nexulesuite_pop-%s-title" style="font-size:%dpx;">', esc_attr( $popup_id ), absint( $heading_fs ) );
 			// Convert legacy <font color="..."> tags to <span style="color:..."> so inline-style
 			// specificity [1,0,0,0] always beats any theme CSS color rules.
 			$heading_html = preg_replace_callback(
@@ -2235,7 +2711,8 @@ final class Shortcodes {
 			/* Body */
 			/* Body: do not set text-align — it would inherit into embedded forms (labels/placeholders). */
 			printf(
-				'<div class="nexulesuite_popup__body" style="background:%s;padding:%dpx;--nexulesuite_popup-body-bg:%s;">',
+				'<div class="nexulesuite_popup__body" style="%sbackground:%s;padding:%dpx;--nexulesuite_popup-body-bg:%s;">',
+				isset( $style['bodyFontSize'] ) && is_numeric( $style['bodyFontSize'] ) ? 'font-size:' . absint( max( 10, min( 24, (int) $style['bodyFontSize'] ) ) ) . 'px;' : '',
 				esc_attr( $body_bg ),
 				absint( $padding ),
 				esc_attr( $body_bg )
@@ -2268,6 +2745,7 @@ final class Shortcodes {
 					overlay.classList.remove('nexulesuite_popup-overlay--form-result');
 					var roots = overlay.querySelectorAll('.nexulesuite_st-form');
 					roots.forEach(function(root){
+						if(typeof window.nexulesuite_ResetFormAfterSuccess==='function'){ window.nexulesuite_ResetFormAfterSuccess(root); }
 						root.classList.remove('nexulesuite_st-form--sent');
 						root.querySelectorAll('.nexulesuite_st-form-result-card').forEach(function(node){
 							if(node.parentNode){ node.parentNode.removeChild(node); }
@@ -2289,6 +2767,17 @@ final class Shortcodes {
 					el.classList.add('nexulesuite_popup--open');
 					el.setAttribute('aria-hidden','false');
 					document.body.style.overflow='hidden';
+				}
+				/* Never lay an automatic popup over one the visitor is using: wait until it is closed. */
+				function popupInUse(){ return !!document.querySelector('.nexulesuite_popup-overlay.nexulesuite_popup--open'); }
+				function openWhenFree(el, autoTrigger){
+					if(!popupInUse()){ openPopup(el, autoTrigger); return; }
+					(function wait(){
+						setTimeout(function(){
+							if(popupInUse()){ wait(); return; }
+							setTimeout(function(){ openWhenFree(el, autoTrigger); }, 5000);
+						}, 500);
+					})();
 				}
 				function closePopup(el){
 					if(window.nexulesuite_PopupUi&&typeof window.nexulesuite_PopupUi.close==='function'){
@@ -2330,7 +2819,7 @@ final class Shortcodes {
 						if(type==='timer'){
 							/* Blocked when Enable Auto Popup is OFF in Settings */
 							if(!nexulesuite_AutoPopupEnabled) return;
-							setTimeout(function(){ openPopup(overlay,'timer'); }, delay * 1000);
+							setTimeout(function(){ openWhenFree(overlay,'timer'); }, delay * 1000);
 
 						/* ── Scroll Depth trigger ────────────────── */
 						} else if(type==='scroll'){
@@ -2345,7 +2834,7 @@ final class Shortcodes {
 									if((scrolled / total) * 100 >= pct){
 										fired=true;
 										window.removeEventListener('scroll', onScroll);
-										openPopup(overlay,'scroll');
+										openWhenFree(overlay,'scroll');
 									}
 								}
 								window.addEventListener('scroll', onScroll, {passive:true});
@@ -2358,7 +2847,7 @@ final class Shortcodes {
 							(function(){
 								var fired=false;
 								function onLeave(e){
-									if(fired) return;
+									if(fired || popupInUse()) return; /* still armed for the next time */
 									if((e.clientY||0) <= 0){
 										fired=true;
 										if(document.documentElement){
@@ -2681,23 +3170,23 @@ final class Shortcodes {
 .nexulesuite_bottom-nav {
   display: none;
   position: fixed;
-  bottom: 0;
-  left: 0;
-  right: 0;
+  bottom: max(8px, env(safe-area-inset-bottom));
+  left: 8px;
+  right: 8px;
   z-index: 999990;
   background: #ffffff;
-  border-top: 1px solid rgba(0,0,0,0.10);
-  box-shadow: 0 -4px 24px rgba(0,0,0,0.10);
-  padding: 8px 12px;
-  padding-bottom: max(8px, env(safe-area-inset-bottom));
+  border: 1px solid #e1e5ef;
+  border-radius: 12px;
+  box-shadow: 0 8px 24px rgba(21,26,45,0.12), 0 2px 6px rgba(21,26,45,0.06);
+  padding: 10px;
 }
 @media (max-width: 1023px) {
   .nexulesuite_bottom-nav { display: block; }
 }
 .nexulesuite_bottom-nav__inner {
   container-type: inline-size;
-  --nexulesuite_nav-gap: 6px;
-  --nexulesuite_nav-fs-min: 12px;
+  --nexulesuite_nav-gap: 8px;
+  --nexulesuite_nav-fs-min: 14px;
   --nexulesuite_nav-fs-max: ' . $global_fs . 'px;
   /* 280px viewport − 12px padding each side */
   --nexulesuite_nav-inner-min: 256px;
@@ -2761,7 +3250,7 @@ final class Shortcodes {
 }
 .nexulesuite_bottom-nav__btn--lift:hover { transform: translateY(-2px); box-shadow: 0 8px 20px rgba(0,0,0,0.18); }
 .nexulesuite_bottom-nav__btn--scale:hover { transform: scale(1.05); }
-.nexulesuite_bottom-nav__btn--glow:hover { box-shadow: 0 0 20px rgba(99,102,241,0.55); }
+.nexulesuite_bottom-nav__btn--glow:hover { box-shadow: 0 0 20px rgba(59,63,216,0.55); }
 .nexulesuite_bottom-nav__btn--darken:hover { filter: brightness(0.88); }
 .nexulesuite_bottom-nav__btn--shake:hover { animation: nexulesuite_nav-shake 0.4s ease; }
 .nexulesuite_bottom-nav__btn--rotate:hover { transform: rotate(3deg); }
@@ -2809,13 +3298,13 @@ final class Shortcodes {
 				continue;
 			}
 
-			$label        = isset( $btn['label'] ) ? sanitize_text_field( (string) $btn['label'] ) : '';
+			$label        = isset( $btn['label'] ) ? \nexulesuite_\clean_plain_text( $btn['label'] ) : '';
 			$url_raw      = isset( $btn['url'] ) ? trim( (string) $btn['url'] ) : '';
 			$icon_key     = isset( $btn['icon'] ) ? sanitize_text_field( (string) $btn['icon'] ) : 'none';
 			$css_id       = isset( $btn['cssId'] ) ? sanitize_html_class( (string) $btn['cssId'] ) : '';
 			$css_class    = isset( $btn['cssClass'] ) ? sanitize_text_field( (string) $btn['cssClass'] ) : '';
 			$hover_effect = isset( $btn['style']['hoverEffect'] ) ? sanitize_text_field( (string) $btn['style']['hoverEffect'] ) : 'none';
-			$bg           = isset( $btn['style']['bg'] ) ? sanitize_hex_color( (string) $btn['style']['bg'] ) : '#2563eb';
+			$bg           = isset( $btn['style']['bg'] ) ? sanitize_hex_color( (string) $btn['style']['bg'] ) : '#3b3fd8';
 			$text_color   = isset( $btn['style']['text'] ) ? sanitize_hex_color( (string) $btn['style']['text'] ) : '#ffffff';
 			$pad_v        = isset( $btn['style']['paddingVertical'] ) ? (int) $btn['style']['paddingVertical'] : 12;
 			$pad_h        = isset( $btn['style']['paddingHorizontal'] ) ? (int) $btn['style']['paddingHorizontal'] : 24;
@@ -2834,7 +3323,7 @@ final class Shortcodes {
 
 			$inline_style = sprintf(
 				'background-color:%s;color:%s;padding:%dpx %dpx;border-radius:%dpx;',
-				esc_attr( $bg ?: '#2563eb' ),
+				esc_attr( $bg ?: '#3b3fd8' ),
 				esc_attr( $text_color ?: '#ffffff' ),
 				$pad_v,
 				$pad_h,
@@ -2959,7 +3448,6 @@ final class Shortcodes {
 				10,
 				2
 			);
-			wp_script_add_data( 'nexulesuite_recaptcha', 'strategy', 'defer' );
 			$script_deps[] = 'nexulesuite_recaptcha';
 		}
 
@@ -2978,7 +3466,6 @@ final class Shortcodes {
 				10,
 				2
 			);
-			wp_script_add_data( 'nexulesuite_turnstile', 'strategy', 'defer' );
 			$script_deps[] = 'nexulesuite_turnstile';
 		}
 
@@ -2997,6 +3484,7 @@ final class Shortcodes {
 			true
 		);
 
+		require_once nexulesuite_PLUGIN_DIR . 'core/class-form-files.php';
 		wp_localize_script(
 			'nexulesuite_forms-runtime',
 			'nexulesuite_Forms',
@@ -3016,6 +3504,14 @@ final class Shortcodes {
 				'recaptchaV3Action'      => self::RECAPTCHA_V3_ACTION,
 				'recaptchaV3FailMessage' => __( 'Security check could not be completed. Please reload the page and try again.', 'nexus-lead-suite' ),
 				'turnstileSiteKey'       => $ts_site,
+				'requiredChoiceMessage'  => __( 'Please select at least one option.', 'nexus-lead-suite' ),
+				'invalidDateMessage'     => __( 'Please enter a valid date.', 'nexus-lead-suite' ),
+				'maxRequestBytes'        => \nexulesuite_\Core\Form_Files::max_request_bytes(),
+				'fileTypeMessage'        => __( 'This file type is not allowed.', 'nexus-lead-suite' ),
+				'fileEmptyMessage'       => __( 'This file is empty.', 'nexus-lead-suite' ),
+				'fileSizeMessage'        => __( 'This file is too large.', 'nexus-lead-suite' ),
+				'fileCountMessage'       => __( 'Please choose fewer files.', 'nexus-lead-suite' ),
+				'fileTotalMessage'       => __( 'These files are too large to send together.', 'nexus-lead-suite' ),
 			)
 		);
 
@@ -3284,6 +3780,11 @@ final class Shortcodes {
 
 		self::$did_render = true;
 
+		// Widgets, classic-theme templates and synced blocks render after the normal enqueue pass.
+		if ( did_action( 'wp_enqueue_scripts' ) && ! doing_action( 'wp_enqueue_scripts' ) && ! wp_script_is( 'nexulesuite_forms-runtime', 'enqueued' ) ) {
+			$this->enqueue_assets();
+		}
+
 		return $this->render_form_html( $form );
 	}
 
@@ -3352,6 +3853,126 @@ final class Shortcodes {
 	}
 
 	/**
+	 * Form-wide values the current form was rendered with; its fields compare theirs to these.
+	 *
+	 * @var array<string,int>
+	 */
+	private $form_field_defaults = array(
+		'fontSize'     => 16,
+		'padding'      => 12,
+		'borderRadius' => 8,
+		'borderWidth'  => 1,
+	);
+
+	/**
+	 * Builder styling that differs from the stock values, as CSS variables plus the classes that
+	 * switch the matching rules on (end of forms-runtime.css). A form that keeps the stock values
+	 * gets nothing, so it looks as it always did.
+	 *
+	 * @param array<string,mixed> $styling Saved styling.
+	 * @return array{classes:string,vars:string}
+	 */
+	private function form_style_overrides( array $styling ): array {
+		// Group => stock weight, line height, size (null: printed elsewhere) and colours of every version.
+		$groups  = array(
+			'label'       => array( '600', '1.4', null, array( '#323b4e', '#334155' ) ),
+			'placeholder' => array( '400', '1.4', null, array( '#6b7280', '#94a3b8' ) ),
+			'input'       => array( '500', '1.45', null, null ),
+			'desc'        => array( '400', '1.45', 12, array( '#5b6778', '#64748b' ) ),
+			'error'       => array( '500', '1.4', 12, array( '#c22a2a', '#dc2626' ) ),
+			'success'     => array( '600', '1.45', 14, array( '#0b7a55', '#16a34a' ) ),
+		);
+		$classes = array();
+		$vars    = array();
+		$add     = static function ( string $token, string $value ) use ( &$classes, &$vars ): void {
+			$classes[]        = 'nls-' . $token;
+			$vars[ $token ] = $value;
+		};
+
+		foreach ( $groups as $group => $stock ) {
+			$family = isset( $styling[ $group . 'FontFamily' ] ) ? trim( (string) $styling[ $group . 'FontFamily' ] ) : '';
+			if ( '' !== $family && 'inherit' !== $family && preg_match( '/^[A-Za-z0-9 ,"\'\-]{1,120}$/', $family ) ) {
+				$add( $group . '-family', str_replace( '"', "'", $family ) );
+			}
+			$weight = isset( $styling[ $group . 'FontWeight' ] ) ? (string) $styling[ $group . 'FontWeight' ] : '';
+			if ( $weight !== $stock[0] && preg_match( '/^[1-9]00$/', $weight ) ) {
+				$add( $group . '-weight', $weight );
+			}
+			$line = isset( $styling[ $group . 'LineHeight' ] ) ? trim( (string) $styling[ $group . 'LineHeight' ] ) : '';
+			if ( is_numeric( $line ) && (float) $line >= 0.8 && (float) $line <= 3 && (float) $line !== (float) $stock[1] ) {
+				$add( $group . '-line', $line );
+			}
+			$size = (int) ( $styling[ $group . 'FontSize' ] ?? 0 );
+			if ( null !== $stock[2] && $size >= 8 && $size <= 48 && $size !== $stock[2] ) {
+				$add( $group . '-size', $size . 'px' );
+			}
+			$color = sanitize_hex_color( (string) ( $styling[ $group . 'Color' ] ?? '' ) );
+			if ( null !== $stock[3] && $color && ! in_array( strtolower( $color ), $stock[3], true ) ) {
+				$add( $group . '-color', $color );
+			}
+		}
+
+		$focus = sanitize_hex_color( (string) ( $styling['focusBorderColor'] ?? '' ) );
+		if ( $focus && ! in_array( strtolower( $focus ), array( '#3b3fd8', '#7c3aed', strtolower( (string) ( $styling['primaryColor'] ?? '' ) ), strtolower( (string) ( $styling['buttonColor'] ?? '' ) ) ), true ) ) {
+			$add( 'focus-color', $focus );
+		}
+		$bad = sanitize_hex_color( (string) ( $styling['errorBorderColor'] ?? '' ) );
+		if ( $bad && ! in_array( strtolower( $bad ), array( '#c22a2a', '#dc2626' ), true ) ) {
+			$add( 'invalid-color', $bad );
+		}
+
+		// Tablet and phone values. 0 means "same as the larger screen".
+		$device = array(
+			'd-label'        => array( 'labelFontSize', 'labelFontSize', 13 ),
+			'd-placeholder'  => array( 'placeholderFontSize', 'placeholderFontSize', 16 ),
+			'd-input'        => array( 'inputFontSize', 'fieldFontSize', 16 ),
+			'd-desc'         => array( 'descFontSize', 'descFontSize', 12 ),
+			'd-error'        => array( 'errorFontSize', 'errorFontSize', 12 ),
+			'd-success'      => array( 'successFontSize', 'successFontSize', 14 ),
+			'd-row'          => array( 'rowGap', 'rowGap', 18 ),
+			'd-column'       => array( 'columnGap', 'columnGap', 16 ),
+			'd-spacing'      => array( 'labelSpacing', 'labelSpacing', 6 ),
+			'd-padding'      => array( 'inputPadding', 'fieldPadding', 12 ),
+			'd-borderradius' => array( 'fieldBorderRadius', 'fieldBorderRadius', 8 ),
+			'd-borderwidth'  => array( 'fieldBorderWidth', 'fieldBorderWidth', 1 ),
+		);
+		foreach ( $device as $token => $conf ) {
+			$tablet = max( 0, min( 100, (int) ( $styling[ $conf[0] . 'Tablet' ] ?? 0 ) ) );
+			$mobile = max( 0, min( 100, (int) ( $styling[ $conf[0] . 'Mobile' ] ?? 0 ) ) );
+			if ( 0 === $tablet && 0 === $mobile ) {
+				continue;
+			}
+			$tablet             = $tablet > 0 ? $tablet : max( 0, (int) ( $styling[ $conf[1] ] ?? $conf[2] ) );
+			$classes[]          = 'nls-' . $token;
+			$vars[ $token . '-t' ] = $tablet . 'px';
+			$vars[ $token . '-m' ] = ( $mobile > 0 ? $mobile : $tablet ) . 'px';
+		}
+
+		/*
+		 * Columns. Forms always collapsed on narrow screens whatever this box said, and older saves
+		 * hold "off" without anyone having chosen it; only a deliberate choice changes the layout.
+		 */
+		$chosen = ! empty( $styling['autoStackSet'] );
+		$stack  = ! empty( $styling['autoStack'] );
+		$point  = max( 220, min( 1200, (int) ( $styling['stackBreakpoint'] ?? 640 ) ) );
+		if ( $chosen && ! $stack ) {
+			$classes[] = 'nls-stack-never';
+		} elseif ( $stack && ( $chosen || 640 !== $point ) ) {
+			$add( 'stack-at', $point . 'px' );
+		}
+
+		$css = '';
+		foreach ( $vars as $token => $value ) {
+			$css .= '--nls-' . $token . ':' . $value . ';';
+		}
+
+		return array(
+			'classes' => implode( ' ', $classes ),
+			'vars'    => $css,
+		);
+	}
+
+	/**
 	 * Renders HTML for a form.
 	 *
 	 * @param array<string,mixed> $form Form.
@@ -3363,12 +3984,12 @@ final class Shortcodes {
 		$is_multi = ( 'multi' === $type );
 		$styling  = isset( $form['styling'] ) && is_array( $form['styling'] ) ? $form['styling'] : array();
 		$form_bg  = sanitize_hex_color( (string) ( $styling['backgroundColor'] ?? '#ffffff' ) ) ?: '#ffffff';
-		$form_txt = sanitize_hex_color( (string) ( $styling['textColor'] ?? '#1e293b' ) ) ?: '#1e293b';
-		$btn_col  = sanitize_hex_color( (string) ( $styling['buttonColor'] ?? '#7c3aed' ) ) ?: '#7c3aed';
+		$form_txt = sanitize_hex_color( (string) ( $styling['textColor'] ?? '#151a2d' ) ) ?: '#151a2d';
+		$btn_col  = sanitize_hex_color( (string) ( $styling['buttonColor'] ?? '#3b3fd8' ) ) ?: '#3b3fd8';
 		/* Stepper default: same as button color on pages; neutral when inside popup (button color comes from Popup Appearance). */
 		$step_col = sanitize_hex_color( (string) ( $styling['stepperColor'] ?? '' ) ) ?: '';
 		if ( '' === $step_col ) {
-			$step_col = \nexulesuite_\Popup_Form_Render_Context::is_active() ? '#525252' : $btn_col;
+			$step_col = \nexulesuite_\Popup_Form_Render_Context::is_active() ? 'var(--nexulesuite_popup-form-btn,#3b3fd8)' : $btn_col;
 		}
 
 		// Global field appearance (single source of truth across all forms/modules).
@@ -3384,13 +4005,17 @@ final class Shortcodes {
 		if ( ! in_array( $border_st, $allowed_st, true ) ) {
 			$border_st = 'solid';
 		}
+		// A style picked for this form wins over the old site-wide one; "solid" is only the default.
+		if ( isset( $styling['fieldBorderStyle'] ) && 'solid' !== $styling['fieldBorderStyle'] && in_array( $styling['fieldBorderStyle'], $allowed_st, true ) ) {
+			$border_st = $styling['fieldBorderStyle'];
+		}
 		$border_w = max( 0, min( 100, (int) ( $styling['fieldBorderWidth'] ?? $general['formFieldBorderWidth'] ?? 1 ) ) );
-		$radius   = max( 0, min( 100, (int) ( $styling['fieldBorderRadius'] ?? $general['formFieldBorderRadius'] ?? 10 ) ) );
+		$radius   = max( 0, min( 100, (int) ( $styling['fieldBorderRadius'] ?? $general['formFieldBorderRadius'] ?? 8 ) ) );
 		// Per-form Customization tab; fall back to legacy general settings, then defaults.
-		$field_fs = max( 10, min( 24, (int) ( $styling['fieldFontSize'] ?? $general['formFieldFontSize'] ?? 14 ) ) );
+		$field_fs = max( 10, min( 24, (int) ( $styling['fieldFontSize'] ?? $general['formFieldFontSize'] ?? 16 ) ) );
 		$label_fs = max( 10, min( 22, (int) ( $styling['labelFontSize'] ?? $general['formLabelFontSize'] ?? 13 ) ) );
-		$ph_fs    = max( 10, min( 22, (int) ( $styling['placeholderFontSize'] ?? $general['formPlaceholderFontSize'] ?? 14 ) ) );
-		$field_gap = max( 0, min( 100, (int) ( $styling['rowGap'] ?? $styling['fieldGap'] ?? $general['formFieldGap'] ?? 16 ) ) );
+		$ph_fs    = max( 10, min( 22, (int) ( $styling['placeholderFontSize'] ?? $general['formPlaceholderFontSize'] ?? 16 ) ) );
+		$field_gap = max( 0, min( 100, (int) ( $styling['rowGap'] ?? $styling['fieldGap'] ?? $general['formFieldGap'] ?? 18 ) ) );
 		$field_pad = max( 0, min( 100, (int) ( $styling['fieldPadding'] ?? 12 ) ) );
 		$label_sp  = max( 0, min( 100, (int) ( $styling['labelSpacing'] ?? 6 ) ) );
 		$col_gap   = max( 0, min( 100, (int) ( $styling['columnGap'] ?? 16 ) ) );
@@ -3400,7 +4025,7 @@ final class Shortcodes {
 		 * drives `--nexulesuite_popup-form-btn` on the overlay (see expand_popup_body_shortcodes + render_popups).
 		 */
 		$btn_var = \nexulesuite_\Popup_Form_Render_Context::is_active()
-			? '--nexulesuite_st-btn: var(--nexulesuite_popup-form-btn,#2563eb);'
+			? '--nexulesuite_st-btn: var(--nexulesuite_popup-form-btn,#3b3fd8);'
 			: '--nexulesuite_st-btn:' . $btn_col . ';';
 
 		$form_vars = '--nexulesuite_st-form-bg:' . $form_bg . ';'
@@ -3420,6 +4045,15 @@ final class Shortcodes {
 			. '--nexulesuite_st-form-label-font-size:' . $label_fs . 'px;'
 			. '--nexulesuite_st-form-placeholder-font-size:' . $ph_fs . 'px;'
 			. '--nexulesuite_st-form-field-font-size:' . $field_fs . 'px;';
+		$style_extra = $this->form_style_overrides( $styling );
+		$form_vars  .= $style_extra['vars'];
+
+		$this->form_field_defaults = array(
+			'fontSize'     => $field_fs,
+			'padding'      => $field_pad,
+			'borderRadius' => $radius,
+			'borderWidth'  => $border_w,
+		);
 		$steps    = isset( $form['steps'] ) && is_array( $form['steps'] ) ? $form['steps'] : array();
 		if ( empty( $steps ) ) {
 			$steps = array(
@@ -3438,15 +4072,19 @@ final class Shortcodes {
 			$submit_method = 'ajax';
 		}
 
+		self::$form_instance++;
 		ob_start();
 		$step_count = count( $steps );
 		?>
-		<div class="nexulesuite_st-form nexulesuite_st-form--minimal <?php echo esc_attr( $fui_root ); ?>" style="<?php echo esc_attr( $form_vars ); ?>" data-form-id="<?php echo esc_attr( $form_id ); ?>" data-form-type="<?php echo esc_attr( $is_multi ? 'multi' : 'simple' ); ?>" data-submit-text="<?php echo esc_attr( (string) ( $form['submitBtnText'] ?? 'Submit' ) ); ?>" data-submission-method="<?php echo esc_attr( $submit_method ); ?>">
+		<div class="nexulesuite_st-form nexulesuite_st-form--minimal <?php echo esc_attr( trim( $fui_root . ' ' . $style_extra['classes'] ) ); ?>" style="<?php echo esc_attr( $form_vars ); ?>" data-form-id="<?php echo esc_attr( $form_id ); ?>" data-form-type="<?php echo esc_attr( $is_multi ? 'multi' : 'simple' ); ?>" data-submit-text="<?php echo esc_attr( (string) ( $form['submitBtnText'] ?? 'Submit' ) ); ?>" data-submission-method="<?php echo esc_attr( $submit_method ); ?>">
 			<form class="nexulesuite_st-form__body forminator-custom-form" method="post" enctype="multipart/form-data"<?php echo 'reload' === $submit_method ? '' : ' data-nexulesuite_ajax="1"'; ?>>
-				<?php wp_nonce_field( 'nexulesuite_form_submit', 'nexulesuite_form_nonce' ); ?>
+				<p class="nexulesuite_st-nojs" hidden><strong><?php esc_html_e( 'This form needs JavaScript. Please turn it on in your browser and reload the page, or contact us another way.', 'nexus-lead-suite' ); ?></strong></p>
+				<?php // Not wp_nonce_field(): it prints an id, which would repeat when a page has two forms. ?>
+				<input type="hidden" name="nexulesuite_form_nonce" value="<?php echo esc_attr( wp_create_nonce( 'nexulesuite_form_submit' ) ); ?>" />
+				<?php wp_referer_field(); ?>
 				<input type="hidden" name="nexulesuite_form_id" value="<?php echo esc_attr( $form_id ); ?>" />
 				<?php
-				$hp_id = 'nexulesuite_hp-' . substr( hash( 'sha256', $form_id . '|' . (string) wp_parse_url( home_url(), PHP_URL_HOST ) ), 0, 16 );
+				$hp_id = 'nexulesuite_hp-' . substr( hash( 'sha256', $form_id . '|' . (string) wp_parse_url( home_url(), PHP_URL_HOST ) ), 0, 16 ) . ( self::$form_instance > 1 ? '-' . self::$form_instance : '' );
 				?>
 				<div class="nexulesuite_st-hp" aria-hidden="true">
 					<label for="<?php echo esc_attr( $hp_id ); ?>"><?php esc_html_e( 'Website', 'nexus-lead-suite' ); ?></label>
@@ -3475,7 +4113,7 @@ final class Shortcodes {
 						</div>
 						<div class="nexulesuite_st-progress__dots" aria-hidden="true">
 							<?php foreach ( $steps as $didx => $_step ) : ?>
-								<span class="nexulesuite_st-progress__dot<?php echo 0 === (int) $didx ? ' nexulesuite_st-progress__dot--active' : ''; ?>" data-step-dot="<?php echo esc_attr( (string) $didx ); ?>"></span>
+								<span class="nexulesuite_st-progress__dot<?php echo 0 === (int) $didx ? ' nexulesuite_st-progress__dot--active' : ''; ?>" data-step-dot="<?php echo esc_attr( (string) $didx ); ?>"><span class="nexulesuite_st-progress__num"><?php echo esc_html( (string) ( (int) $didx + 1 ) ); ?></span></span>
 							<?php endforeach; ?>
 						</div>
 					</div>
@@ -3483,9 +4121,15 @@ final class Shortcodes {
 
 				<?php foreach ( $steps as $idx => $step ) : ?>
 					<?php
-					$blocks = is_array( $step ) && isset( $step['fields'] ) && is_array( $step['fields'] ) ? $step['fields'] : array();
+					$blocks     = is_array( $step ) && isset( $step['fields'] ) && is_array( $step['fields'] ) ? $step['fields'] : array();
+					$step_title = is_array( $step ) && isset( $step['title'] ) ? trim( (string) $step['title'] ) : '';
+					// "Step 1", "Step 2"… is the builder's own placeholder name, not a heading for visitors.
+					$show_title = $is_multi && '' !== $step_title && ! preg_match( '/^step\s*\d+$/i', $step_title );
 					?>
 					<section class="nexulesuite_st-step" data-step-index="<?php echo esc_attr( (string) $idx ); ?>" <?php echo ( $idx === 0 ? '' : 'hidden' ); ?>>
+						<?php if ( $show_title ) : ?>
+							<h3 class="nexulesuite_st-step__heading"><?php echo esc_html( $step_title ); ?></h3>
+						<?php endif; ?>
 						<div class="nexulesuite_st-grid forminator-row">
 							<?php $this->render_blocks( $blocks ); ?>
 						</div>
@@ -3494,8 +4138,8 @@ final class Shortcodes {
 
 				<div class="nexulesuite_st-actions" <?php echo ( $is_multi ? '' : 'data-single="1"' ); ?>>
 					<?php if ( $is_multi ) : ?>
-						<button type="button" class="nexulesuite_st-btn nexulesuite_st-btn--secondary forminator-button" data-action="prev">Previous</button>
-						<button type="button" class="nexulesuite_st-btn nexulesuite_st-btn--primary forminator-button" data-action="next">Next</button>
+						<button type="button" class="nexulesuite_st-btn nexulesuite_st-btn--secondary forminator-button" data-action="prev"><?php esc_html_e( 'Back', 'nexus-lead-suite' ); ?></button>
+						<button type="button" class="nexulesuite_st-btn nexulesuite_st-btn--primary forminator-button" data-action="next"><?php esc_html_e( 'Continue', 'nexus-lead-suite' ); ?></button>
 					<?php else : ?>
 						<button type="submit" class="nexulesuite_st-btn nexulesuite_st-btn--primary forminator-button"><?php echo esc_html( (string) ( $form['submitBtnText'] ?? 'Submit' ) ); ?></button>
 					<?php endif; ?>
@@ -3557,7 +4201,7 @@ final class Shortcodes {
 	}
 
 	/**
-	 * Floating label text: prefer placeholder; if empty, use visible field label.
+	 * Label text above a control: the field label, or the placeholder when labels are hidden.
 	 *
 	 * @param string $placeholder Placeholder.
 	 * @param string $label       Field label.
@@ -3565,8 +4209,10 @@ final class Shortcodes {
 	 * @return string
 	 */
 	private function floating_caption( string $placeholder, string $label, bool $show_label = false ): string {
-		// Prefer placeholder as the float label (PrimeReact "on" — rests inside, floats on border when typing).
-		unset( $show_label );
+		// The visible label sits above the control; the placeholder stays inside it.
+		if ( $show_label && '' !== trim( $label ) ) {
+			return trim( $label );
+		}
 		$ph = trim( $placeholder );
 		if ( '' !== $ph ) {
 			return $ph;
@@ -3663,14 +4309,45 @@ final class Shortcodes {
 		}
 
 		$id    = $this->floating_input_dom_id();
+		$ph    = ( '' !== trim( $placeholder ) && trim( $placeholder ) !== $caption ) ? ' placeholder="' . esc_attr( trim( $placeholder ) ) . '"' : $this->floating_nbsp_placeholder_attr();
 		$html  = '<div class="nexulesuite_st-float-wrap">';
-		$html .= '<input id="' . esc_attr( $id ) . '" class="nexulesuite_st-input forminator-input" type="' . esc_attr( $type ) . '" name="' . esc_attr( $name ) . '"' . $this->floating_nbsp_placeholder_attr() . $req . $extra . ' />';
+		$html .= '<input id="' . esc_attr( $id ) . '" class="nexulesuite_st-input forminator-input" type="' . esc_attr( $type ) . '" name="' . esc_attr( $name ) . '"' . $ph . $req . $extra . ' />';
 		$html .= sprintf(
 			'<label class="nexulesuite_st-float-label" for="%s">%s%s</label></div>',
 			esc_attr( $id ),
 			esc_html( $caption ),
 			$required ? '<span class="nexulesuite_st-req">*</span>' : ''
 		);
+		echo wp_kses( $html, \nexulesuite_\allowed_form_html() );
+	}
+
+	/**
+	 * Upload field: click or drop, with the limits written below it.
+	 *
+	 * @param string              $name        Field name.
+	 * @param array<string,mixed> $settings    Field settings.
+	 * @param string              $label       Field label.
+	 * @param string              $placeholder Prompt.
+	 * @param bool                $required    Required.
+	 * @return void
+	 */
+	private function render_file_field( string $name, array $settings, string $label, string $placeholder, bool $required ): void {
+		require_once nexulesuite_PLUGIN_DIR . 'core/class-form-files.php';
+		$rules  = \nexulesuite_\Core\Form_Files::rules( $settings );
+		$prompt = '' !== $placeholder && $placeholder !== $label ? $placeholder : _n( 'Choose a file or drop it here', 'Choose files or drop them here', $rules['maxFiles'], 'nexus-lead-suite' );
+		$types  = strtoupper( implode( ', ', array_diff( $rules['extensions'], array( 'jpeg', 'jpe' ) ) ) );
+		$size   = (string) size_format( $rules['maxBytes'] );
+		$hint   = $rules['maxFiles'] > 1
+			/* translators: 1: file types, 2: size such as "5 MB", 3: number of files */
+			? sprintf( __( '%1$s. Up to %2$s each, %3$d files at most.', 'nexus-lead-suite' ), $types, $size, $rules['maxFiles'] )
+			/* translators: 1: file types, 2: size such as "5 MB" */
+			: sprintf( __( '%1$s. Up to %2$s.', 'nexus-lead-suite' ), $types, $size );
+		$id     = $this->floating_input_dom_id();
+
+		$html  = '<div class="nexulesuite_st-file-wrap"><span class="nexulesuite_st-file-btn"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg></span>';
+		$html .= '<span class="nexulesuite_st-file-name" data-default="' . esc_attr( $prompt ) . '" aria-live="polite">' . esc_html( $prompt ) . '</span>';
+		$html .= '<input id="' . esc_attr( $id ) . '" class="nexulesuite_st-input forminator-input" type="file" name="' . esc_attr( $name ) . '[]" aria-label="' . esc_attr( $label ) . '" aria-describedby="' . esc_attr( $id ) . '-hint" accept="' . esc_attr( '.' . implode( ',.', $rules['extensions'] ) ) . '" data-nexulesuite_max-bytes="' . (int) $rules['maxBytes'] . '" data-nexulesuite_max-files="' . (int) $rules['maxFiles'] . '"' . ( $rules['maxFiles'] > 1 ? ' multiple' : '' ) . ( $required ? ' required' : '' ) . ' /></div>';
+		$html .= '<p class="nexulesuite_st-file-hint" id="' . esc_attr( $id ) . '-hint">' . esc_html( $hint ) . '</p>';
 		echo wp_kses( $html, \nexulesuite_\allowed_form_html() );
 	}
 
@@ -3694,8 +4371,9 @@ final class Shortcodes {
 		}
 
 		$id    = $this->floating_input_dom_id();
+		$ph    = ( '' !== trim( $placeholder ) && trim( $placeholder ) !== $caption ) ? ' placeholder="' . esc_attr( trim( $placeholder ) ) . '"' : $this->floating_nbsp_placeholder_attr();
 		$html  = '<div class="nexulesuite_st-float-wrap nexulesuite_st-float-wrap--textarea">';
-		$html .= '<textarea id="' . esc_attr( $id ) . '" class="nexulesuite_st-textarea forminator-input" name="' . esc_attr( $name ) . '"' . $this->floating_nbsp_placeholder_attr() . $req . '></textarea>';
+		$html .= '<textarea id="' . esc_attr( $id ) . '" class="nexulesuite_st-textarea forminator-input" name="' . esc_attr( $name ) . '"' . $ph . $req . '></textarea>';
 		$html .= sprintf(
 			'<label class="nexulesuite_st-float-label" for="%s">%s%s</label></div>',
 			esc_attr( $id ),
@@ -3716,7 +4394,7 @@ final class Shortcodes {
 		$defaults = array(
 			'backgroundColor' => '#ffffff',
 			'textColor'       => '#000000',
-			'borderColor'     => '#cbd5e1',
+			'borderColor'     => '#c9d0df',
 			'borderRadius'    => 6,
 			'borderWidth'     => 1,
 			'padding'         => 12,
@@ -3724,7 +4402,7 @@ final class Shortcodes {
 			'fontWeight'      => '500',
 		);
 		/* Legacy builder defaults — treat as untouched so wrappers stay borderless. */
-		$legacy_border_colors = array( '#cbd5e1', '#b0b8c4', '#d1d5db', '#e2e8f0', '#d4d4d4', '#bdbdbd' );
+		$legacy_border_colors = array( '#cbd5e1', '#b0b8c4', '#d1d5db', '#e2e8f0', '#d4d4d4', '#bdbdbd', '#c9d0df', '#8590a3' );
 
 		$bg = sanitize_hex_color( (string) ( $settings['backgroundColor'] ?? $defaults['backgroundColor'] ) );
 		if ( '' === $bg ) {
@@ -3779,8 +4457,19 @@ final class Shortcodes {
 			'--nexulesuite_st-field-font-weight:' . $fweight,
 		);
 
+		$suffix = ' nexulesuite_st-field--custom-appearance';
+		if ( ! in_array( $fsize, array( 14, 16, (int) $this->form_field_defaults['fontSize'] ), true ) ) {
+			$suffix .= ' nls-own-size';
+		}
+		// A field that has the form's own value follows the form's tablet and phone value too.
+		foreach ( array( 'padding' => $pad, 'borderRadius' => $radius, 'borderWidth' => $bwidth ) as $prop => $field_value ) {
+			if ( (int) $this->form_field_defaults[ $prop ] === (int) $field_value ) {
+				$suffix .= ' nls-follow-' . strtolower( $prop );
+			}
+		}
+
 		return array(
-			'class_suffix' => ' nexulesuite_st-field--custom-appearance',
+			'class_suffix' => $suffix,
 			'inline_style' => implode( ';', $decl ),
 		);
 	}
@@ -3794,8 +4483,8 @@ final class Shortcodes {
 	private function render_field_block( array $field ): void {
 		$module_id = isset( $field['moduleId'] ) ? sanitize_text_field( (string) $field['moduleId'] ) : '';
 		$settings  = isset( $field['settings'] ) && is_array( $field['settings'] ) ? $field['settings'] : array();
-		$label     = isset( $settings['label'] ) ? sanitize_text_field( (string) $settings['label'] ) : '';
-		$placeholder = isset( $settings['placeholder'] ) ? sanitize_text_field( (string) $settings['placeholder'] ) : '';
+		$label     = isset( $settings['label'] ) ? \nexulesuite_\clean_plain_text( (string) $settings['label'] ) : '';
+		$placeholder = isset( $settings['placeholder'] ) ? \nexulesuite_\clean_plain_text( (string) $settings['placeholder'] ) : '';
 		$required  = ! empty( $settings['required'] );
 		$show_label = ! isset( $settings['showLabel'] ) || ! empty( $settings['showLabel'] );
 
@@ -3818,6 +4507,8 @@ final class Shortcodes {
 			'checkbox',
 			'time',
 			'date-time',
+			'rating',
+			'slider',
 			'file-upload',
 			'address',
 			'terms-conditions',
@@ -3837,9 +4528,9 @@ final class Shortcodes {
 		$appearance   = $this->get_field_custom_appearance( $settings );
 		$field_class .= $appearance['class_suffix'];
 
-		$field_help = isset( $settings['helpText'] ) ? sanitize_text_field( (string) $settings['helpText'] ) : '';
+		$field_help = isset( $settings['helpText'] ) ? \nexulesuite_\clean_plain_text( (string) $settings['helpText'] ) : '';
 		if ( '' === $field_help && isset( $settings['description'] ) ) {
-			$field_help = sanitize_text_field( (string) $settings['description'] );
+			$field_help = \nexulesuite_\clean_plain_text( (string) $settings['description'] );
 		}
 
 		echo '<div class="' . esc_attr( $field_class ) . '" data-module="' . esc_attr( $module_id ) . '"';
@@ -3873,9 +4564,16 @@ final class Shortcodes {
 		}
 		echo '>';
 
+		// These print one plain control under the label, so the label can name it.
+		$control_id = in_array( $module_id, array( 'time', 'date-time', 'slider', 'calculations' ), true ) ? $this->floating_input_dom_id() : '';
+		$name_attr  = '';
+		if ( '' !== $control_id ) {
+			$name_attr = ' id="' . esc_attr( $control_id ) . '"' . ( $show_label && '' !== $label && ! $use_floating_layout ? '' : ' aria-label="' . esc_attr( '' !== $label ? $label : $this->default_module_label( $module_id ) ) . '"' );
+		}
+
 		/* Top static label only when not using float-from-placeholder layout. */
 		if ( 'terms-conditions' !== $module_id && $show_label && '' !== $label && ! $use_floating_layout ) {
-			echo '<label class="nexulesuite_st-field__label forminator-label">' . esc_html( $label ) . ( $required ? '<span class="nexulesuite_st-req">*</span>' : '' ) . '</label>';
+			echo '<label class="nexulesuite_st-field__label forminator-label"' . ( '' !== $control_id ? ' for="' . esc_attr( $control_id ) . '"' : '' ) . '>' . esc_html( $label ) . ( $required ? '<span class="nexulesuite_st-req">*</span>' : '' ) . '</label>';
 		}
 
 		if ( '' !== $field_help && ! in_array( $module_id, array( 'terms-conditions', 'section', 'html', 'hidden', 'postdata', 'stripe', 'paypal', 'esignature', 'field-group' ), true ) ) {
@@ -3907,14 +4605,14 @@ final class Shortcodes {
 			case 'dropdown':
 				$options      = isset( $settings['options'] ) && is_array( $settings['options'] ) ? $settings['options'] : array();
 				$ph_raw       = trim( $placeholder );
-				$select_label = '' !== $ph_raw ? sanitize_text_field( $ph_raw ) : __( 'Select an option', 'nexus-lead-suite' );
+				$select_label = '' !== $ph_raw ? \nexulesuite_\clean_plain_text( $ph_raw ) : __( 'Select an option', 'nexus-lead-suite' );
 				$built        = array();
 				foreach ( $options as $opt ) {
 					if ( ! is_array( $opt ) ) {
 						continue;
 					}
-					$opt_label = isset( $opt['label'] ) ? sanitize_text_field( (string) $opt['label'] ) : '';
-					$opt_value = isset( $opt['value'] ) ? sanitize_text_field( (string) $opt['value'] ) : $opt_label;
+					$opt_label = isset( $opt['label'] ) ? \nexulesuite_\clean_plain_text( (string) $opt['label'] ) : '';
+					$opt_value = isset( $opt['value'] ) ? \nexulesuite_\clean_plain_text( (string) $opt['value'] ) : $opt_label;
 					$disp      = '' !== $opt_label ? $opt_label : $opt_value;
 					if ( '' === $disp && '' === $opt_value ) {
 						continue;
@@ -3949,16 +4647,18 @@ final class Shortcodes {
 			case 'checkbox':
 				$options = isset( $settings['options'] ) && is_array( $settings['options'] ) ? $settings['options'] : array();
 				$inline  = isset( $settings['optionLayout'] ) && 'inline' === (string) $settings['optionLayout'];
-				echo '<div class="nexulesuite_st-options' . ( $inline ? ' nexulesuite_st-options--inline' : '' ) . '">';
+				// `required` on every checkbox would demand all of them; the runtime asks for one instead.
+				$need_one = $required && 'checkbox' === $module_id && count( $options ) > 1;
+				echo '<div class="nexulesuite_st-options' . ( $inline ? ' nexulesuite_st-options--inline' : '' ) . '" role="' . ( 'radio' === $module_id ? 'radiogroup' : 'group' ) . '" aria-label="' . esc_attr( $label ) . '"' . ( $need_one ? ' data-nexulesuite_required-group="1"' : '' ) . '>';
 				foreach ( $options as $idx => $opt ) {
 					if ( ! is_array( $opt ) ) {
 						continue;
 					}
-					$opt_label = isset( $opt['label'] ) ? sanitize_text_field( (string) $opt['label'] ) : '';
-					$opt_value = isset( $opt['value'] ) ? sanitize_text_field( (string) $opt['value'] ) : $opt_label;
-					$opt_id    = $name . '_' . (int) $idx;
+					$opt_label = isset( $opt['label'] ) ? \nexulesuite_\clean_plain_text( (string) $opt['label'] ) : '';
+					$opt_value = isset( $opt['value'] ) ? \nexulesuite_\clean_plain_text( (string) $opt['value'] ) : $opt_label;
+					$opt_id    = $name . '_' . (int) $idx . ( self::$form_instance > 1 ? '-' . self::$form_instance : '' );
 					echo '<label class="nexulesuite_st-option" for="' . esc_attr( $opt_id ) . '">';
-					echo '<input id="' . esc_attr( $opt_id ) . '" type="' . esc_attr( $module_id ) . '" name="' . esc_attr( $name ) . ( 'checkbox' === $module_id ? '[]' : '' ) . '" value="' . esc_attr( $opt_value ) . '"' . ( $required ? ' required' : '' ) . ' />';
+					echo '<input id="' . esc_attr( $opt_id ) . '" type="' . esc_attr( $module_id ) . '" name="' . esc_attr( $name ) . ( 'checkbox' === $module_id ? '[]' : '' ) . '" value="' . esc_attr( $opt_value ) . '"' . ( $required && ! $need_one ? ' required' : '' ) . ' />';
 					echo '<span>' . esc_html( $opt_label !== '' ? $opt_label : $opt_value ) . '</span>';
 					echo '</label>';
 				}
@@ -3971,7 +4671,7 @@ final class Shortcodes {
 				$this->render_float_text_input( $name, 'url', $placeholder, $label, $show_label, $required );
 				break;
 			case 'number':
-				$this->render_float_text_input( $name, 'number', $placeholder, $label, $show_label, $required );
+				$this->render_float_text_input( $name, 'number', $placeholder, $label, $show_label, $required, 'inputmode="decimal" step="any"' );
 				break;
 			case 'date':
 				$date_placeholder = '' !== trim( $placeholder ) ? $placeholder : 'MM/DD/YYYY';
@@ -3982,41 +4682,18 @@ final class Shortcodes {
 					$label,
 					$show_label,
 					$required,
-					'data-nexulesuite_mask="date-mdy" inputmode="numeric" maxlength="10" autocomplete="bday"'
+					'data-nexulesuite_mask="date-mdy" inputmode="numeric" maxlength="10" autocomplete="off"'
 				);
 				break;
 			case 'time':
-				printf(
-					'<input class="nexulesuite_st-input forminator-input" type="time" name="%s"%s />',
-					esc_attr( $name ),
-					$required ? ' required' : ''
-				);
+				echo wp_kses( '<input class="nexulesuite_st-input forminator-input" type="time" name="' . esc_attr( $name ) . '"' . $name_attr . ( $required ? ' required' : '' ) . ' />', \nexulesuite_\allowed_form_html() );
 				break;
 			case 'date-time':
-				printf(
-					'<input class="nexulesuite_st-input forminator-input" type="datetime-local" name="%s"%s />',
-					esc_attr( $name ),
-					$required ? ' required' : ''
-				);
+				echo wp_kses( '<input class="nexulesuite_st-input forminator-input" type="datetime-local" name="' . esc_attr( $name ) . '"' . $name_attr . ( $required ? ' required' : '' ) . ' />', \nexulesuite_\allowed_form_html() );
 				break;
-		case 'file-upload':
-			$file_label = '' !== $placeholder ? esc_html( $placeholder ) : esc_html__( 'Choose file…', 'nexus-lead-suite' );
-			printf(
-				'<div class="nexulesuite_st-file-wrap">
-					<span class="nexulesuite_st-file-btn">
-						<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-						Upload
-					</span>
-					<span class="nexulesuite_st-file-name" data-default="%s">%s</span>
-					<input class="nexulesuite_st-input forminator-input" type="file" name="%s"%s
-						onchange="(function(i){var n=i.closest(\'.nexulesuite_st-file-wrap\').querySelector(\'.nexulesuite_st-file-name\');n.textContent=i.files[0]?i.files[0].name:n.dataset.default;})(this)" />
-				</div>',
-				esc_attr( $file_label ),
-				esc_html( $file_label ),
-				esc_attr( $name ),
-				$required ? ' required' : ''
-			);
-			break;
+			case 'file-upload':
+				$this->render_file_field( $name, $settings, '' !== $label ? $label : $this->default_module_label( $module_id ), $placeholder, $required );
+				break;
 			case 'address':
 				$parts = isset( $settings['addressParts'] ) && is_array( $settings['addressParts'] ) ? $settings['addressParts'] : array();
 				$this->render_address_field( $name, $parts, $required );
@@ -4046,7 +4723,7 @@ final class Shortcodes {
 				break;
 			case 'hidden':
 			case 'postdata':
-				$hidden_val = isset( $settings['defaultValue'] ) ? sanitize_text_field( (string) $settings['defaultValue'] ) : '';
+				$hidden_val = isset( $settings['defaultValue'] ) ? \nexulesuite_\clean_plain_text( (string) $settings['defaultValue'] ) : '';
 				echo '<input type="hidden" class="nexulesuite_st-input" name="' . esc_attr( $name ) . '" value="' . esc_attr( $hidden_val ) . '" />';
 				break;
 			case 'section':
@@ -4058,29 +4735,29 @@ final class Shortcodes {
 				echo '</div>';
 				break;
 			case 'currency':
-				$currency = isset( $settings['currency'] ) ? sanitize_text_field( (string) $settings['currency'] ) : '$';
-				echo '<div class="nexulesuite_st-currency">';
+				$currency = isset( $settings['currency'] ) ? \nexulesuite_\clean_plain_text( (string) $settings['currency'] ) : '$';
+				$currency = mb_substr( $currency, 0, 8 );
+				echo '<div class="nexulesuite_st-currency" style="--nexulesuite_st-currency-ch:' . (int) max( 1, mb_strlen( $currency ) ) . '">';
 				echo '<span class="nexulesuite_st-currency__sym" aria-hidden="true">' . esc_html( $currency ) . '</span>';
 				$this->render_float_text_input( $name, 'number', $placeholder, $label, $show_label, $required, 'inputmode="decimal" step="0.01"' );
 				echo '</div>';
 				break;
 			case 'slider':
-				$min = isset( $settings['min'] ) ? (float) $settings['min'] : 0;
-				$max = isset( $settings['max'] ) ? (float) $settings['max'] : 100;
-				$step = isset( $settings['step'] ) ? (float) $settings['step'] : 1;
-				$val = isset( $settings['defaultValue'] ) ? (float) $settings['defaultValue'] : $min;
-				echo '<input class="nexulesuite_st-input nexulesuite_st-slider" type="range" name="' . esc_attr( $name ) . '" min="' . esc_attr( (string) $min ) . '" max="' . esc_attr( (string) $max ) . '" step="' . esc_attr( (string) $step ) . '" value="' . esc_attr( (string) $val ) . '"' . ( $required ? ' required' : '' ) . ' />';
+				$range = array_map( 'strval', $this->slider_range( $settings ) );
+				$html  = '<div class="nexulesuite_st-slider-row"><input class="nexulesuite_st-input nexulesuite_st-slider" type="range" name="' . esc_attr( $name ) . '"' . $name_attr . ' min="' . esc_attr( $range['min'] ) . '" max="' . esc_attr( $range['max'] ) . '" step="' . esc_attr( $range['step'] ) . '" value="' . esc_attr( $range['value'] ) . '"' . ( $required ? ' required' : '' ) . ' />';
+				$html .= '<output class="nexulesuite_st-slider-value" for="' . esc_attr( $control_id ) . '">' . esc_html( $range['value'] ) . '</output></div>';
+				echo wp_kses( $html, \nexulesuite_\allowed_form_html() );
 				break;
 			case 'rating':
-				$max_stars = isset( $settings['max'] ) ? max( 1, min( 10, (int) $settings['max'] ) ) : 5;
-				echo '<div class="nexulesuite_st-rating" role="radiogroup">';
+				$max_stars = $this->rating_max( $settings );
+				echo '<div class="nexulesuite_st-rating" role="radiogroup" aria-label="' . esc_attr( '' !== $label ? $label : __( 'Rating', 'nexus-lead-suite' ) ) . '">';
 				for ( $si = 1; $si <= $max_stars; $si++ ) {
-					echo '<label class="nexulesuite_st-rating__star"><input type="radio" name="' . esc_attr( $name ) . '" value="' . esc_attr( (string) $si ) . '"' . ( $required && 1 === $si ? ' required' : '' ) . ' /> ' . esc_html( (string) $si ) . '</label>';
+					echo '<label class="nexulesuite_st-rating__star"><input type="radio" name="' . esc_attr( $name ) . '" value="' . esc_attr( (string) $si ) . '"' . ( $required && 1 === $si ? ' required' : '' ) . ' /><svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.94 5.96 6.58.96-4.76 4.64 1.12 6.55L12 17.52l-5.88 3.09 1.12-6.55L2.48 9.42l6.58-.96z"/></svg><span class="nexulesuite_st-sr">' . esc_html( (string) $si ) . '</span></label>';
 				}
 				echo '</div>';
 				break;
 			case 'calculations':
-				echo '<input class="nexulesuite_st-input forminator-input" type="text" name="' . esc_attr( $name ) . '" value="" readonly placeholder="' . esc_attr( $placeholder !== '' ? $placeholder : __( 'Calculated', 'nexus-lead-suite' ) ) . '" />';
+				echo wp_kses( '<input class="nexulesuite_st-input forminator-input" type="text" name="' . esc_attr( $name ) . '"' . $name_attr . ' value="" readonly placeholder="' . esc_attr( $placeholder !== '' ? $placeholder : __( 'Calculated', 'nexus-lead-suite' ) ) . '" />', \nexulesuite_\allowed_form_html() );
 				break;
 			case 'stripe':
 			case 'paypal':
@@ -4129,7 +4806,7 @@ final class Shortcodes {
 			if ( ! $enabled ) {
 				continue;
 			}
-			$part_label = isset( $part['label'] ) ? sanitize_text_field( (string) $part['label'] ) : $fallback;
+			$part_label = isset( $part['label'] ) ? \nexulesuite_\clean_plain_text( (string) $part['label'] ) : $fallback;
 			$sub_req    = $required && ( 'first' === $key || 'last' === $key );
 			$caption    = trim( $part_label );
 			if ( '' === $caption ) {
@@ -4335,8 +5012,8 @@ final class Shortcodes {
 		}
 
 		/* ── Read settings with safe defaults ── */
-		$chat_title   = sanitize_text_field( (string) ( $opt['chatTitle']       ?? 'Customer Support' ) );
-		$chat_badge   = sanitize_text_field( (string) ( $opt['chatBadge']       ?? 'Online' ) );
+		$chat_title   = \nexulesuite_\clean_plain_text( ( $opt['chatTitle']       ?? 'Customer Support' ) );
+		$chat_badge   = \nexulesuite_\clean_plain_text( ( $opt['chatBadge']       ?? 'Online' ) );
 		$chat_content = sanitize_textarea_field( (string) ( $opt['chatContent'] ?? '' ) );
 		/* Avatar / bubble image: attachment URL or legacy data URI (must match sanitizer on save). */
 		$btn_raw_img = trim( (string) ( $opt['chatButtonImage'] ?? '' ) );
@@ -4360,11 +5037,11 @@ final class Shortcodes {
 		$btn_image = $btn_raw_img;
 		$chat_side = ( 'left' === sanitize_text_field( (string) ( $opt['chatAlign'] ?? 'right' ) ) ) ? 'left' : 'right';
 		$chat_padding = max( 4, min( 40, (int) ( $opt['chatPadding']            ?? 12 ) ) );
-		$chat_radius  = max( 0, min( 50, (int) ( $opt['chatBorderRadius']       ?? 12 ) ) );
-		$btn_bg       = sanitize_hex_color( (string) ( $opt['primaryBtnBg']     ?? '#2563eb' ) ) ?: '#2563eb';
+		$chat_radius  = max( 0, min( 50, (int) ( $opt['chatBorderRadius']       ?? 8 ) ) );
+		$btn_bg       = sanitize_hex_color( (string) ( $opt['primaryBtnBg']     ?? '#3b3fd8' ) ) ?: '#3b3fd8';
 		$btn_text_col = sanitize_hex_color( (string) ( $opt['primaryBtnText']   ?? '#ffffff' ) ) ?: '#ffffff';
 		$chat_bubble_bg = sanitize_hex_color( (string) ( $opt['chatBubbleBg'] ?? '#ffffff' ) ) ?: '#ffffff';
-		$chat_online_dot = sanitize_hex_color( (string) ( $opt['chatOnlineDotColor'] ?? '#00ff6a' ) ) ?: '#00ff6a';
+		$chat_online_dot = sanitize_hex_color( (string) ( $opt['chatOnlineDotColor'] ?? '#a5dec8' ) ) ?: '#a5dec8';
 		$hover_effect = sanitize_text_field( (string) ( $opt['chatHoverEffect'] ?? 'lift' ) );
 		$font         = sanitize_text_field( (string) ( $opt['globalFont']      ?? 'Inter' ) );
 
@@ -4395,8 +5072,8 @@ final class Shortcodes {
 			( 'direct' === $ai_conn_mode ) ||
 			( 'server' === $ai_conn_mode && '' !== $ai_server_url )
 		);
-		$ai_welcome       = sanitize_text_field( (string) ( $opt['aiWelcomeMessage'] ?? '' ) );
-		$ai_placeholder   = sanitize_text_field( (string) ( $opt['aiInputPlaceholder'] ?? '' ) );
+		$ai_welcome       = \nexulesuite_\clean_plain_text( ( $opt['aiWelcomeMessage'] ?? '' ) );
+		$ai_placeholder   = \nexulesuite_\clean_plain_text( ( $opt['aiInputPlaceholder'] ?? '' ) );
 		if ( '' === trim( $ai_placeholder ) ) {
 			$ai_placeholder = __( 'Write a message…', 'nexus-lead-suite' );
 		}
@@ -4411,7 +5088,7 @@ final class Shortcodes {
 				if ( ! is_array( $faq ) ) {
 					continue;
 				}
-				$faq_label = trim( sanitize_text_field( (string) ( $faq['label'] ?? '' ) ) );
+				$faq_label = trim( \nexulesuite_\clean_plain_text( ( $faq['label'] ?? '' ) ) );
 				if ( '' === $faq_label ) {
 					continue;
 				}
@@ -4421,13 +5098,13 @@ final class Shortcodes {
 					if ( ! is_array( $fu ) ) {
 						continue;
 					}
-					$fu_label = trim( sanitize_text_field( (string) ( $fu['label'] ?? '' ) ) );
+					$fu_label = trim( \nexulesuite_\clean_plain_text( ( $fu['label'] ?? '' ) ) );
 					if ( '' === $fu_label ) {
 						continue;
 					}
 					$faq_follow[] = array(
 						'label'  => $fu_label,
-						'answer' => sanitize_textarea_field( (string) ( $fu['answer'] ?? '' ) ),
+						'answer' => \nexulesuite_\clean_plain_textarea( ( $fu['answer'] ?? '' ) ),
 					);
 				}
 				$faq_icon = sanitize_key( (string) ( $faq['icon'] ?? '' ) );
@@ -4436,7 +5113,7 @@ final class Shortcodes {
 				}
 				$ai_faq_items[] = array(
 					'label'     => $faq_label,
-					'answer'    => sanitize_textarea_field( (string) ( $faq['answer'] ?? '' ) ),
+					'answer'    => \nexulesuite_\clean_plain_textarea( ( $faq['answer'] ?? '' ) ),
 					'icon'      => $faq_icon,
 					'followups' => $faq_follow,
 				);
@@ -4451,7 +5128,7 @@ final class Shortcodes {
 				if ( ! is_array( $act ) ) {
 					continue;
 				}
-				$act_label = trim( sanitize_text_field( (string) ( $act['label'] ?? '' ) ) );
+				$act_label = trim( \nexulesuite_\clean_plain_text( ( $act['label'] ?? '' ) ) );
 				if ( '' === $act_label ) {
 					continue;
 				}
@@ -4484,10 +5161,10 @@ final class Shortcodes {
 			}
 		}
 
-		$ai_disclaimer    = $ai_enabled ? sanitize_textarea_field( (string) ( $opt['aiDisclaimer'] ?? '' ) ) : '';
-		$ai_trigger_label = sanitize_text_field( (string) ( $opt['aiTriggerLabel'] ?? '' ) );
+		$ai_disclaimer    = $ai_enabled ? \nexulesuite_\clean_plain_textarea( ( $opt['aiDisclaimer'] ?? '' ) ) : '';
+		$ai_trigger_label = \nexulesuite_\clean_plain_text( ( $opt['aiTriggerLabel'] ?? '' ) );
 		$ai_lead_enabled  = $ai_enabled && ! empty( $opt['aiLeadEnabled'] );
-		$ai_lead_offer    = sanitize_text_field( (string) ( $opt['aiLeadOffer'] ?? '' ) );
+		$ai_lead_offer    = \nexulesuite_\clean_plain_text( ( $opt['aiLeadOffer'] ?? '' ) );
 		if ( '' === trim( $ai_lead_offer ) ) {
 			$ai_lead_offer = __( 'Would you like our team to reach out to you?', 'nexus-lead-suite' );
 		}
@@ -4610,29 +5287,29 @@ final class Shortcodes {
 		.nexulesuite_chat-widget{
 			--nls-primary:<?php echo esc_attr( $btn_bg ); ?>;
 			--nls-on-primary:<?php echo esc_attr( $btn_text_col ); ?>;
-			--nls-primary-tint:#eff6ff;
+			--nls-primary-tint:#eef0fe;
 			--nls-primary-tint:color-mix(in srgb, var(--nls-primary), #fff 90%);
-			--nls-primary-ring:rgba(37,99,235,.18);
+			--nls-primary-ring:rgba(59,63,216,.18);
 			--nls-primary-ring:color-mix(in srgb, var(--nls-primary), transparent 82%);
 			/* Header chrome: deep navy derived from the brand colour (reference: Curative GI header). */
-			--nls-head-bg:#16213c;
-			--nls-head-bg:color-mix(in srgb, var(--nls-primary), #0b1220 80%);
+			--nls-head-bg:#151a2d;
+			--nls-head-bg:color-mix(in srgb, var(--nls-primary), #151a2d 80%);
 			--nls-head-soft:rgba(255,255,255,.09);
 			--nls-head-line:rgba(255,255,255,.16);
 			/* Bot bubble: faint brand-tinted panel instead of a shadowed white card. */
-			--nls-bot-bubble:#eef3fb;
-			--nls-bot-bubble:color-mix(in srgb, var(--nls-primary), #f8fafc 94%);
-			--nls-bot-border:#e2eaf7;
+			--nls-bot-bubble:#eef0fe;
+			--nls-bot-bubble:color-mix(in srgb, var(--nls-primary), #f8f9fc 94%);
+			--nls-bot-border:#e1e5ef;
 			--nls-bot-border:color-mix(in srgb, var(--nls-primary), #fff 87%);
 			--nls-surface:#ffffff;
-			--nls-canvas:#f6f8fc;
-			--nls-border:#e2e8f0;
-			--nls-border-soft:#f1f5f9;
-			--nls-field-border:#cbd5e1;
-			--nls-ink:#0f172a;
-			--nls-ink-2:#1e293b;
-			--nls-ink-3:#475569;
-			--nls-muted:#94a3b8;
+			--nls-canvas:#f8f9fc;
+			--nls-border:#e1e5ef;
+			--nls-border-soft:#f1f3f9;
+			--nls-field-border:#c9d0df;
+			--nls-ink:#151a2d;
+			--nls-ink-2:#1f2638;
+			--nls-ink-3:#465063;
+			--nls-muted:#8590a3;
 			/* Timestamp metrics, shared so the bot avatar can be centred on the bubble rather than the column. */
 			--nls-time-size:10.5px;
 			--nls-bubble-gap:4px;
@@ -4640,9 +5317,9 @@ final class Shortcodes {
 			--nls-radius-sm:8px;
 			--nls-radius:12px;
 			--nls-radius-lg:16px;
-			--nls-shadow-sm:0 1px 2px 0 rgba(15,23,42,.05);
-			--nls-shadow-md:0 4px 12px -2px rgba(15,23,42,.10);
-			--nls-shadow-lg:0 12px 32px -8px rgba(15,23,42,.18);
+			--nls-shadow-sm:0 1px 2px 0 rgba(21,26,45,.05);
+			--nls-shadow-md:0 4px 12px -2px rgba(21,26,45,.10);
+			--nls-shadow-lg:0 12px 32px -8px rgba(21,26,45,.18);
 		}
 
 		/*
@@ -4672,7 +5349,7 @@ final class Shortcodes {
 
 		/* Panel — taller default home view; compact height when inline form is open (no dead space below short forms). */
 		/* Explicit height (not only max-height) so AI column flex can reserve space for the composer. */
-		.nexulesuite_chat-panel{display:none;width:320px;height:min(510px,calc(100vh - 130px));min-height:0;max-height:min(510px,calc(100vh - 130px));background:<?php echo esc_attr( $chat_bubble_bg ); ?>;border-radius:16px;box-shadow:0 16px 48px rgba(15,23,42,.18);overflow:hidden;flex-direction:column;box-sizing:border-box;}
+		.nexulesuite_chat-panel{display:none;width:320px;height:min(510px,calc(100vh - 130px));min-height:0;max-height:min(510px,calc(100vh - 130px));background:<?php echo esc_attr( $chat_bubble_bg ); ?>;border:1px solid #e1e5ef;border-radius:16px;box-shadow:0 8px 24px rgba(21,26,45,.12),0 2px 6px rgba(21,26,45,.06);overflow:hidden;flex-direction:column;box-sizing:border-box;}
 		.nexulesuite_chat-panel.nexulesuite_chat-panel--inline-form{height:auto;min-height:0;max-height:min(510px,calc(100vh - 130px));}
 		.nexulesuite_chat-panel.nexulesuite_chat--open{display:flex;animation:nexulesuite_chat-pop-in .22s ease;}
 		/*
@@ -4705,7 +5382,7 @@ final class Shortcodes {
 		.nexulesuite_chat-panel__close:hover{background:rgba(255,255,255,.22);transform:rotate(90deg) scale(1.05);}
 
 		/* Body — expanded content zone */
-		.nexulesuite_chat-panel__body{flex:1 1 auto;padding:26px 24px;background:#f8fafc;font-size:14px;color:#475569;line-height:1.65;border-bottom:1px solid #f1f5f9;min-height:96px;}
+		.nexulesuite_chat-panel__body{flex:1 1 auto;padding:26px 24px;background:#f8f9fc;font-size:14px;color:#465063;line-height:1.65;border-bottom:1px solid #f1f3f9;min-height:96px;}
 
 		/* Buttons area */
 		.nexulesuite_chat-panel__btns{padding:18px 22px 22px;display:flex;flex-direction:column;gap:10px;background:<?php echo esc_attr( $chat_bubble_bg ); ?>;flex-shrink:0;}
@@ -4735,7 +5412,7 @@ final class Shortcodes {
 			border:none!important;box-shadow:none!important;outline:none!important;background:transparent!important;
 			padding:0!important;margin:0!important;border-radius:0!important;
 		}
-		.nexulesuite_chat-inline-popup-missing{font-size:12px;color:#b45309;margin:0;line-height:1.5;}
+		.nexulesuite_chat-inline-popup-missing{font-size:12px;color:#9a4b00;margin:0;line-height:1.5;}
 
 		/* Lead gate — contact form shown before the AI chat when button 1 has no link/popup. */
 		.nexulesuite_chat-leadgate-view{display:none;flex-direction:column;flex:1 1 auto;min-height:0;background:var(--nls-canvas);}
@@ -4914,7 +5591,7 @@ final class Shortcodes {
 		.nexulesuite_chat-ai-msg--bot li{margin:3px 0;}
 		.nexulesuite_chat-ai-msg--bot p{margin:6px 0;}
 		.nexulesuite_chat-ai-msg--user{background:var(--nls-head-bg);color:#fff;border-bottom-right-radius:4px;}
-		.nexulesuite_chat-ai-msg--error{background:#fef2f2;color:#991b1b;border:1px solid #fecaca;border-bottom-left-radius:4px;}
+		.nexulesuite_chat-ai-msg--error{background:#fef1f0;color:#a11f1f;border:1px solid #f5bdb9;border-bottom-left-radius:4px;}
 		.nexulesuite_chat-ai-sources{align-self:flex-start;display:flex;flex-wrap:wrap;gap:6px;margin:-2px 0 0 36px;}
 		.nexulesuite_chat-ai-sources a{font-size:11px;font-weight:500;color:var(--nls-primary);text-decoration:none;border:1px solid var(--nls-border);border-radius:var(--nls-radius-xs);padding:3px 8px;background:var(--nls-surface);transition:border-color .15s;}
 		.nexulesuite_chat-ai-sources a:hover{border-color:var(--nls-primary);}
@@ -4942,7 +5619,7 @@ final class Shortcodes {
 		.nexulesuite_chat-ai-actionbar{position:relative;z-index:2;flex:0 0 auto;display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 12px 6px;background:var(--nls-canvas);box-sizing:border-box;}
 		.nexulesuite_chat-ai-actionbar[hidden]{display:none!important;}
 		/* Theme button margins would stagger the pills up and down inside the bar — pin them flat. */
-		.nexulesuite_chat-ai-actionbar .nexulesuite_chat-ai-action{margin:0!important;box-shadow:0 2px 8px rgba(15,23,42,.08);}
+		.nexulesuite_chat-ai-actionbar .nexulesuite_chat-ai-action{margin:0!important;box-shadow:0 2px 8px rgba(21,26,45,.08);}
 		.nexulesuite_chat-ai-action{flex:0 0 auto;min-width:0;display:inline-flex;align-items:center;justify-content:center;gap:7px;font-family:inherit;font-size:13px;font-weight:500;line-height:1.2;color:var(--nls-ink-2);background:var(--nls-surface);border:1px solid var(--nls-border);border-radius:999px;padding:9px 16px;cursor:pointer;box-shadow:none;transition:border-color .15s,background .15s,transform .12s;}
 		.nexulesuite_chat-ai-action:hover{border-color:var(--nls-primary);background:var(--nls-primary-tint);transform:translateY(-1px);color:var(--nls-ink-2);}
 		.nexulesuite_chat-ai-action:hover .nexulesuite_chat-ai-action__ic{color:var(--nls-ink-3);}
@@ -4969,7 +5646,7 @@ final class Shortcodes {
 		.nexulesuite_chat-ai-leadcard{align-self:stretch;margin:2px 0 2px 36px;display:flex;flex-direction:column;gap:10px;background:var(--nls-surface);border:1px solid var(--nls-border);border-radius:var(--nls-radius-lg);padding:14px;box-shadow:var(--nls-shadow-sm);}
 		.nexulesuite_chat-ai-leadinput{width:100%;border:1px solid var(--nls-field-border);border-radius:var(--nls-radius-sm);padding:10px 12px;font-size:14px;font-family:inherit;color:var(--nls-ink-2);transition:border-color .15s,box-shadow .15s;}
 		.nexulesuite_chat-ai-leadinput:focus{outline:none;border-color:var(--nls-primary);box-shadow:0 0 0 3px var(--nls-primary-ring);}
-		.nexulesuite_chat-ai-leaderr{display:none;font-size:12px;color:#b91c1c;}
+		.nexulesuite_chat-ai-leaderr{display:none;font-size:12px;color:#a11f1f;}
 		.nexulesuite_chat-ai-leadsend{align-self:flex-start;border-radius:var(--nls-radius);background:var(--nls-primary);color:var(--nls-on-primary);font-family:inherit;font-size:13.5px;font-weight:600;line-height:1.2;padding:11px 20px;cursor:pointer;box-shadow:var(--nls-shadow-sm);transition:filter .15s;}
 		.nexulesuite_chat-ai-leadsend:hover{filter:brightness(.94);}
 		.nexulesuite_chat-ai-leadsend:disabled{opacity:.6;cursor:default;}
@@ -4978,7 +5655,7 @@ final class Shortcodes {
 		.nexulesuite_chat-ai-pcard:hover{border-color:var(--nls-primary);box-shadow:var(--nls-shadow-md);}
 		.nexulesuite_chat-ai-pcard:active{transform:translateY(1px);}
 		.nexulesuite_chat-ai-pcard__img{position:relative;display:block;height:110px;background:var(--nls-border-soft) center/cover no-repeat;}
-		.nexulesuite_chat-ai-pcard__sale{position:absolute;top:6px;left:6px;background:#dc2626;color:#fff;font-size:10px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:2px 7px;border-radius:var(--nls-radius-xs);}
+		.nexulesuite_chat-ai-pcard__sale{position:absolute;top:6px;left:6px;background:#c22a2a;color:#fff;font-size:10px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:2px 7px;border-radius:var(--nls-radius-xs);}
 		.nexulesuite_chat-ai-pcard__body{display:flex;flex-direction:column;gap:3px;padding:10px;}
 		.nexulesuite_chat-ai-pcard__title{font-size:12.5px;font-weight:600;line-height:1.3;color:var(--nls-ink-2);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;}
 		.nexulesuite_chat-ai-pcard__price{font-size:12.5px;font-weight:700;color:var(--nls-primary);}
@@ -5154,6 +5831,51 @@ final class Shortcodes {
 			';
 		}
 
+		$chat_css .= '
+/* ── UI Kit layer: primary header, plain bubbles, pill replies, 44px composer ── */
+.nexulesuite_chat-widget{--nls-head-bg:var(--nls-primary);--nls-head-soft:transparent;--nls-head-line:transparent;--nls-canvas:#ffffff;--nls-bot-bubble:#f1f3f9;--nls-bot-border:#f1f3f9;--nls-muted:#5b6778;--nls-field-border:#8590a3;--nls-ink-2:#151a2d;--nls-primary-ring:color-mix(in srgb, var(--nls-primary), transparent 70%);}
+.nexulesuite_chat-panel__head,.nexulesuite_chat-ai-view__head,.nexulesuite_chat-form-view__head{gap:10px;padding:10px 8px 10px 16px;color:var(--nls-on-primary);border-bottom:0;}
+.nexulesuite_chat-form-view__head{padding-left:8px;}
+.nexulesuite_chat-panel__avatar,.nexulesuite_chat-ai-view__avatar,.nexulesuite_chat-form-view__avatar{width:22px;height:22px;border:0;border-radius:0;background:transparent;overflow:visible;}
+.nexulesuite_chat-panel__avatar:has(img),.nexulesuite_chat-ai-view__avatar:has(img),.nexulesuite_chat-form-view__avatar:has(img){width:32px;height:32px;border-radius:50%;overflow:hidden;}
+.nexulesuite_chat-panel__avatar img,.nexulesuite_chat-ai-view__avatar img,.nexulesuite_chat-form-view__avatar img{width:32px;height:32px;}
+.nexulesuite_chat-panel__avatar svg,.nexulesuite_chat-ai-view__avatar svg,.nexulesuite_chat-form-view__avatar svg{width:22px;height:22px;stroke:var(--nls-on-primary);stroke-width:1.75;}
+.nexulesuite_chat-panel__title,.nexulesuite_chat-ai-view__heading,.nexulesuite_chat-form-view__heading{font-size:16px;font-weight:600;line-height:1.3;letter-spacing:normal;color:var(--nls-on-primary);}
+.nexulesuite_chat-panel__badge,.nexulesuite_chat-ai-view__badge{margin-top:1px;font-size:12px;opacity:1;color:var(--nls-on-primary);}
+.nexulesuite_chat-panel__close,.nexulesuite_chat-form-view__back,.nexulesuite_chat-ai-view__back,.nexulesuite_chat-ai-view__tts,.nexulesuite_chat-ai-view__reset{width:44px;height:44px;border:0;border-radius:8px;background:transparent;color:var(--nls-on-primary);font-size:16px;}
+.nexulesuite_chat-panel__close:hover{transform:none;}
+.nexulesuite_chat-online-dot{width:8px;height:8px;animation:none;box-shadow:0 0 0 2px rgba(255,255,255,.3);}
+.nexulesuite_chat-panel__body{padding:16px;background:#fff;border-bottom:0;font-size:15px;line-height:1.5;color:#151a2d;}
+.nexulesuite_chat-panel__bubble{display:inline-block;max-width:88%;padding:10px 14px;border-radius:12px;background:#f1f3f9;color:#151a2d;white-space:pre-line;}
+.nexulesuite_chat-panel__btns{padding:12px;gap:8px;border-top:1px solid #e1e5ef;}
+.nexulesuite_chat-panel__btns-row{gap:8px;}
+.nexulesuite_chat-panel__btns a,.nexulesuite_chat-panel__btns button{display:flex;align-items:center;justify-content:center;min-height:44px;font-size:14px;font-weight:600;}
+.nexulesuite_chat-ai-messages{padding:16px;gap:10px;}
+.nexulesuite_chat-ai-msg{padding:10px 14px;border-radius:12px;font-size:15px;line-height:1.5;}
+.nexulesuite_chat-ai-msg--bot{border:0;border-bottom-left-radius:12px;color:#151a2d;}
+.nexulesuite_chat-ai-msg--user{background:var(--nls-primary);color:var(--nls-on-primary);border-bottom-right-radius:12px;}
+.nexulesuite_chat-ai-msg--error{border-bottom-left-radius:12px;}
+.nexulesuite_chat-ai-suggest{margin-left:0;}
+.nexulesuite_chat-ai-suggest__label{font-size:12px;letter-spacing:normal;text-transform:none;}
+.nexulesuite_chat-ai-chips{flex-direction:row;flex-wrap:wrap;gap:8px;}
+.nexulesuite_chat-ai-chip{width:auto;min-height:44px;padding:9px 15px;border:1px solid #c9d0df;border-radius:999px;font-size:14px;font-weight:500;color:#151a2d;}
+.nexulesuite_chat-ai-chip__ic{display:none;}
+.nexulesuite_chat-ai-form{padding:12px!important;padding-bottom:max(12px,env(safe-area-inset-bottom,0px))!important;border-top:1px solid #e1e5ef;}
+.nexulesuite_chat-ai-inputbar{gap:8px;padding:0;border:0;border-radius:0;background:transparent;}
+.nexulesuite_chat-ai-inputbar:focus-within{box-shadow:none;}
+input.nexulesuite_chat-ai-input{min-height:44px!important;padding:9px 13px!important;border:1px solid #8590a3!important;border-radius:8px!important;background:#fff!important;font-size:16px!important;}
+input.nexulesuite_chat-ai-input:focus{border:1px solid var(--nls-primary)!important;box-shadow:0 0 0 3px var(--nls-primary-ring)!important;background:#fff!important;}
+.nexulesuite_chat-ai-clip,.nexulesuite_chat-ai-emoji{width:44px;height:44px;}
+.nexulesuite_chat-ai-send,.nexulesuite_chat-ai-send:hover,.nexulesuite_chat-ai-send.is-active,.nexulesuite_chat-ai-send.is-active:hover{width:44px;height:44px;border-radius:8px;background:var(--nls-primary);color:var(--nls-on-primary);}
+.nexulesuite_chat-leadgate-body .nexulesuite_chat-ai-leadcard{border-radius:12px;}
+.nexulesuite_chat-leadgate-card__title{font-size:16px;}
+.nexulesuite_chat-leadgate-card__sub{font-size:14px;}
+.nexulesuite_chat-leadgate-foot,.nexulesuite_chat-leadgate-hint,.nexulesuite_chat-ai-disclaimer{font-size:12px;}
+.nexulesuite_chat-leadgate-body input.nexulesuite_chat-ai-leadinput{min-height:44px!important;padding:9px 13px!important;border-radius:8px!important;background:#fff!important;font-size:16px!important;}
+.nexulesuite_chat-leadgate-body button.nexulesuite_chat-ai-leadsend{min-height:44px!important;padding:9px 20px!important;border-radius:8px!important;font-size:16px!important;}
+.nexulesuite_chat-btn--lift:hover,.nexulesuite_chat-panel__btns a.nexulesuite_chat-btn--lift:hover,.nexulesuite_chat-panel__btns button.nexulesuite_chat-btn--lift:hover{box-shadow:0 8px 24px rgba(21,26,45,.12),0 2px 6px rgba(21,26,45,.06);}
+';
+
 		if ( $is_embed ) {
 			// The panel is the whole document: it owns the frame edge to edge; type scales with frame width.
 			$chat_css .= '
@@ -5161,7 +5883,7 @@ final class Shortcodes {
 			html,body{margin:0;padding:0;height:100%;width:100%;max-height:100%;background:transparent;box-sizing:border-box;}
 			body.nexulesuite_chat-embed-doc{overflow:hidden;min-width:0;min-height:0;max-height:100%;display:flex;flex-direction:column;}
 			body.nexulesuite_chat-embed-doc>.nexulesuite_chat-widget{flex:1 1 0%;min-height:0;height:100%;max-height:100%;}
-			body.nexulesuite_chat-embed-doc .nexulesuite_chat-panel{flex:1 1 0%;min-height:0;height:100%;max-height:100%;border-radius:0;box-shadow:none;}
+			body.nexulesuite_chat-embed-doc .nexulesuite_chat-panel{flex:1 1 0%;min-height:0;height:100%;max-height:100%;border:0;border-radius:0;box-shadow:none;}
 			body.nexulesuite_chat-embed-doc .nexulesuite_chat-panel--ai-active .nexulesuite_chat-ai-view{flex:1 1 0%;min-height:0;height:100%;max-height:100%;}
 			/* Extra foot inset inside the iframe so host radius clipping cannot shave the pill. */
 			body.nexulesuite_chat-embed-doc .nexulesuite_chat-ai-form{padding-bottom:max(40px,calc(28px + env(safe-area-inset-bottom,0px)))!important;}
@@ -5195,7 +5917,7 @@ final class Shortcodes {
 				display:flex;flex-direction:column;min-height:0;overflow:hidden;
 			}
 			.nexulesuite_chat-inline .nexulesuite_chat-widget{font-family:inherit;flex:1 1 0%;min-height:0;height:100%;max-height:100%;}
-			.nexulesuite_chat-inline .nexulesuite_chat-panel{border-radius:var(--nls-radius,12px);box-shadow:none;border:1px solid var(--nls-border,#e2e8f0);overflow:hidden;flex:1 1 0%;min-height:0;height:100%;max-height:100%;box-sizing:border-box;}
+			.nexulesuite_chat-inline .nexulesuite_chat-panel{border-radius:16px;box-shadow:none;border:1px solid var(--nls-border,#e1e5ef);overflow:hidden;flex:1 1 0%;min-height:0;height:100%;max-height:100%;box-sizing:border-box;}
 			';
 		}
 
@@ -5213,7 +5935,7 @@ final class Shortcodes {
 						<?php if ( '' !== $btn_image ) : ?>
 							<img src="<?php echo preg_match( '#^data:image/(jpeg|jpg|png|gif|webp);base64,#i', $btn_image ) ? esc_attr( $btn_image ) : esc_url( $btn_image ); ?>" alt="<?php echo esc_attr( $chat_title ); ?>" />
 						<?php else : ?>
-							<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 10h.01M12 10h.01M16 10h.01M21 16c0 1.1-.9 2-2 2H7l-4 4V6a2 2 0 012-2h14a2 2 0 012 2v10z"/></svg>
+							<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2M20 14h2M15 13v2M9 13v2"/></svg>
 						<?php endif; ?>
 					</div>
 					<div class="nexulesuite_chat-panel__info">
@@ -5227,7 +5949,7 @@ final class Shortcodes {
 
 				<?php /* ─ Greeting ─ */ ?>
 				<?php if ( '' !== $chat_content ) : ?>
-					<div class="nexulesuite_chat-panel__body"><?php echo esc_html( $chat_content ); ?></div>
+					<div class="nexulesuite_chat-panel__body"><span class="nexulesuite_chat-panel__bubble"><?php echo esc_html( $chat_content ); ?></span></div>
 				<?php endif; ?>
 
 				<?php /* ─ Action Buttons ─ */ ?>
@@ -5365,7 +6087,7 @@ final class Shortcodes {
 							<?php if ( '' !== $btn_image ) : ?>
 								<img src="<?php echo preg_match( '#^data:image/(jpeg|jpg|png|gif|webp);base64,#i', $btn_image ) ? esc_attr( $btn_image ) : esc_url( $btn_image ); ?>" alt="" />
 							<?php else : ?>
-								<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 10h.01M12 10h.01M16 10h.01M21 16c0 1.1-.9 2-2 2H7l-4 4V6a2 2 0 012-2h14a2 2 0 012 2v10z"/></svg>
+								<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2M20 14h2M15 13v2M9 13v2"/></svg>
 							<?php endif; ?>
 						</div>
 						<div class="nexulesuite_chat-form-view__info">
@@ -5392,7 +6114,7 @@ final class Shortcodes {
 								<?php if ( '' !== $btn_image ) : ?>
 									<img src="<?php echo preg_match( '#^data:image/(jpeg|jpg|png|gif|webp);base64,#i', $btn_image ) ? esc_attr( $btn_image ) : esc_url( $btn_image ); ?>" alt="" />
 								<?php else : ?>
-									<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 10h.01M12 10h.01M16 10h.01M21 16c0 1.1-.9 2-2 2H7l-4 4V6a2 2 0 012-2h14a2 2 0 012 2v10z"/></svg>
+									<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2M20 14h2M15 13v2M9 13v2"/></svg>
 								<?php endif; ?>
 							</div>
 							<div class="nexulesuite_chat-ai-view__info">
@@ -5476,7 +6198,7 @@ final class Shortcodes {
 								</span>
 
 							<button type="submit" class="nexulesuite_chat-ai-send" id="nexulesuite_chat-ai-send" aria-label="<?php esc_attr_e( 'Send', 'nexus-lead-suite' ); ?>">
-								<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+								<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11zM21.854 2.147l-10.94 10.939"/></svg>
 							</button>
 
 							</div>
@@ -5506,7 +6228,7 @@ final class Shortcodes {
 						decoding="async"
 					/>
 				<?php else : ?>
-					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 10h.01M12 10h.01M16 10h.01M21 16c0 1.1-.9 2-2 2H7l-4 4V6a2 2 0 012-2h14a2 2 0 012 2v10z"/></svg>
+					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719"/></svg>
 				<?php endif; ?>
 				<?php if ( '' !== $ai_trigger_label ) : ?>
 					<span class="nexulesuite_chat-trigger__label"><?php echo esc_html( $ai_trigger_label ); ?></span>
@@ -5723,7 +6445,7 @@ final class Shortcodes {
 			var AI_CHIP_ARROW = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
 			var aiAvatarHtml  = (function(){
 				var h = aiView ? aiView.querySelector('.nexulesuite_chat-ai-view__avatar') : null;
-				return (h && h.innerHTML.trim()) ? h.innerHTML : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 10h.01M12 10h.01M16 10h.01M21 16c0 1.1-.9 2-2 2H7l-4 4V6a2 2 0 012-2h14a2 2 0 012 2v10z"/></svg>';
+				return (h && h.innerHTML.trim()) ? h.innerHTML : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2M20 14h2M15 13v2M9 13v2"/></svg>';
 			})();
 			function aiNow(){
 				try { return new Date().toLocaleTimeString([], { hour:'2-digit', minute:'2-digit' }); }
@@ -5827,6 +6549,7 @@ final class Shortcodes {
 				var card = document.createElement('div');
 				card.className = 'nexulesuite_chat-ai-leadcard nexulesuite_chat-ai-embedform';
 				card.id = 'nexulesuite_chat-ai-embedform';
+				card.setAttribute('data-nls-form-src', src.id);
 				while(src.firstChild){ card.appendChild(src.firstChild); } /* move nodes → preserves the form's own JS bindings */
 				aiMessages.appendChild(card);
 				aiScrollToEnd();
@@ -5839,6 +6562,7 @@ final class Shortcodes {
 				var card = document.createElement('div');
 				card.className = 'nexulesuite_chat-ai-leadcard nexulesuite_chat-ai-embedform';
 				card.id = embedId;
+				card.setAttribute('data-nls-form-src', src.id);
 				while(src.firstChild){ card.appendChild(src.firstChild); } /* move nodes → preserves the form's own JS bindings */
 				aiMessages.appendChild(card);
 				aiScrollToEnd();
@@ -5866,7 +6590,14 @@ final class Shortcodes {
 				aiHistory = [];
 				aiLeadDone = false;
 				aiLastBotText = '';
-				if(aiMessages){ aiMessages.innerHTML = ''; }
+				if(aiMessages){
+					/* A form shown in the chat is the only copy on the page: put it back before clearing. */
+					aiMessages.querySelectorAll('[data-nls-form-src]').forEach(function(card){
+						var home = document.getElementById(card.getAttribute('data-nls-form-src'));
+						while(home && card.firstChild){ home.appendChild(card.firstChild); }
+					});
+					aiMessages.innerHTML = '';
+				}
 				try {
 					var nid = 'sid-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
 					window.localStorage.setItem('nexulesuite_ai_sid', nid);
@@ -6018,7 +6749,6 @@ final class Shortcodes {
 
 			/* WooCommerce product cards (horizontal carousel under the answer). */
 			function aiAddProducts(products){
-					try{ console.log('%c[Nexus Lead Suite] product carousel v5', 'color:#fff;background:#4f46e5;padding:2px 6px;border-radius:4px', (products&&products.length)||0, 'product(s)', products); }catch(e){}
 				if(!aiMessages || !products || !products.length) return;
 				var row = document.createElement('div');
 				row.className = 'nexulesuite_chat-ai-products';
@@ -6028,13 +6758,13 @@ final class Shortcodes {
 						var card = document.createElement('div');
 						card.className = 'nexulesuite_chat-ai-pcard';
 						/* Inline styles + explicit min-height so cards never collapse, even if theme/cache strips the widget CSS. */
-						card.style.cssText = 'flex:0 0 152px;width:152px;min-height:222px;display:flex;flex-direction:column;border:1px solid var(--nls-border,#e5e7eb);border-radius:14px;overflow:hidden;background:var(--nls-surface,#fff);box-shadow:0 1px 3px rgba(15,23,42,.08);';
+						card.style.cssText = 'flex:0 0 152px;width:152px;min-height:222px;display:flex;flex-direction:column;border:1px solid var(--nls-border,#e1e5ef);border-radius:14px;overflow:hidden;background:var(--nls-surface,#fff);box-shadow:0 1px 3px rgba(21,26,45,.08);';
 						var link = document.createElement('a');
 						link.href = p.url || '#'; link.target = '_blank'; link.rel = 'noopener nofollow';
 						link.style.cssText = 'display:flex;flex-direction:column;flex:1 1 auto;text-decoration:none;color:inherit;';
 						var im = document.createElement('span');
 						im.className = 'nexulesuite_chat-ai-pcard__img';
-						im.style.cssText = 'position:relative;flex:0 0 118px;display:flex;align-items:center;justify-content:center;height:118px;min-height:118px;background:var(--nls-border-soft,#f1f5f9);overflow:hidden;';
+						im.style.cssText = 'position:relative;flex:0 0 118px;display:flex;align-items:center;justify-content:center;height:118px;min-height:118px;background:var(--nls-border-soft,#f1f3f9);overflow:hidden;';
 						if(p.image){
 							var pic = document.createElement('img');
 							pic.src = String(p.image); pic.alt = p.title; pic.loading = 'lazy';
@@ -6042,19 +6772,19 @@ final class Shortcodes {
 							pic.onerror = function(){ if(pic.parentNode){ pic.parentNode.removeChild(pic); } im.textContent = '🛍'; im.style.fontSize = '30px'; im.style.opacity = '.5'; };
 							im.appendChild(pic);
 						} else { im.textContent = '🛍'; im.style.fontSize = '30px'; im.style.opacity = '.5'; }
-						if(p.onSale){ var sb=document.createElement('span'); sb.textContent='Sale'; sb.style.cssText='position:absolute;top:6px;left:6px;background:#dc2626;color:#fff;font-size:10px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:2px 7px;border-radius:6px;'; im.appendChild(sb); }
+						if(p.onSale){ var sb=document.createElement('span'); sb.textContent='Sale'; sb.style.cssText='position:absolute;top:6px;left:6px;background:#c22a2a;color:#fff;font-size:10px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:2px 7px;border-radius:6px;'; im.appendChild(sb); }
 						link.appendChild(im);
 						var body = document.createElement('span');
 						body.className = 'nexulesuite_chat-ai-pcard__body';
 						body.style.cssText = 'display:flex;flex-direction:column;gap:3px;padding:9px 10px 4px;flex:1 1 auto;';
 						var t = document.createElement('span'); t.textContent=p.title;
-						t.style.cssText = 'font-size:12.5px;font-weight:600;line-height:1.3;color:var(--nls-ink-2,#1e293b);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;';
+						t.style.cssText = 'font-size:12.5px;font-weight:600;line-height:1.3;color:var(--nls-ink-2,#1f2638);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;';
 						body.appendChild(t);
-						if(p.price){ var pr=document.createElement('span'); pr.textContent=p.price; pr.style.cssText='font-size:12.5px;font-weight:700;color:var(--nls-primary,#4f46e5);margin-top:auto;padding-top:2px;'; body.appendChild(pr); }
+						if(p.price){ var pr=document.createElement('span'); pr.textContent=p.price; pr.style.cssText='font-size:12.5px;font-weight:700;color:var(--nls-primary,#3b3fd8);margin-top:auto;padding-top:2px;'; body.appendChild(pr); }
 						link.appendChild(body);
 						card.appendChild(link);
 						/* Woo-native add-to-cart button (separate <a> — a card-wrapping <a> would nest anchors). */
-						if(p.addUrl){ var ac=document.createElement('a'); ac.href=p.addUrl; ac.target='_blank'; ac.rel='noopener nofollow'; ac.textContent=(p.addText||'Add to cart'); ac.style.cssText='margin:2px 10px 12px;display:block;text-align:center;text-decoration:none;background:var(--nls-primary,#4f46e5);color:#fff;font-size:11.5px;font-weight:700;padding:8px 6px;border-radius:9px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;'; card.appendChild(ac); }
+						if(p.addUrl){ var ac=document.createElement('a'); ac.href=p.addUrl; ac.target='_blank'; ac.rel='noopener nofollow'; ac.textContent=(p.addText||'Add to cart'); ac.style.cssText='margin:2px 10px 12px;display:block;text-align:center;text-decoration:none;background:var(--nls-primary,#3b3fd8);color:#fff;font-size:11.5px;font-weight:700;padding:8px 6px;border-radius:9px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;'; card.appendChild(ac); }
 						row.appendChild(card);
 					});
 				if(row.childNodes.length){ aiMessages.appendChild(row); aiScrollToEnd(); }
@@ -6715,7 +7445,7 @@ BLEED_JS;
 		);
 
 		if ( 'iframe' === strtolower( trim( (string) $a['mode'] ) ) ) {
-			$title = sanitize_text_field( (string) ( $opt['chatTitle'] ?? __( 'Chat', 'nexus-lead-suite' ) ) );
+			$title = \nexulesuite_\clean_plain_text( ( $opt['chatTitle'] ?? __( 'Chat', 'nexus-lead-suite' ) ) );
 
 			/*
 			 * Iframe host: same fluid box as the shortcode. Outer element is the size container;

@@ -24,10 +24,15 @@ import {
   ColorField,
   DisplayConditions,
   ModalShell,
+  confirmDialog,
   PageFrame,
   StickyFooter,
   SuccessModal,
+  loadErrorText,
   nlsRange,
+  NLS_BAD_ANSWER,
+  readRestJson,
+  revFetch,
 } from "../shared/common.js";
 
 const BUTTON_ICON_MAP = {
@@ -74,12 +79,12 @@ function createButtonModel() {
     cssId: "",
     cssClass: "",
     style: {
-      bg: "#10b981",
+      bg: "#3b3fd8",
       text: "#ffffff",
       paddingVertical: "12",
       paddingHorizontal: "24",
       radius: "8",
-      hoverEffect: "glow",
+      hoverEffect: "none",
     },
   };
 }
@@ -156,7 +161,7 @@ function HOVER_EFFECT_CLASSES(a) {
     case "lift":
       return "hover:-translate-y-1 hover:shadow-xl";
     case "glow":
-      return "hover:shadow-[0_0_25px_rgba(59,130,246,0.7)]";
+      return "hover:shadow-[0_0_25px_rgba(59,63,216,0.7)]";
     case "shake":
       return "hover:animate-bounce";
     case "scale":
@@ -191,6 +196,7 @@ export function MenuItemsPage() {
       error: "",
     }),
     [I, C] = b.useState(!1),
+    [nlsLoadFailed, nlsSetLoadFailed] = b.useState(!1),
     [J, j] = b.useState(null),
     [le, ie] = b.useState(null),
     [O, te] = b.useState(null),
@@ -213,7 +219,7 @@ export function MenuItemsPage() {
         }));
         try {
           const [Pe, Oe, $e] = await Promise.all([
-              fetch(`${A}nexulesuite_/v1/menu-items`, {
+              revFetch(`${A}nexulesuite_/v1/menu-items`, {
                 credentials: "same-origin",
                 headers: {
                   "X-WP-Nonce": k,
@@ -232,9 +238,9 @@ export function MenuItemsPage() {
                 },
               }),
             ]),
-            st = await Pe.json(),
-            Gt = await Oe.json(),
-            Ot = await $e.json();
+            Gt = await Oe.json().catch(() => null),
+            Ot = await $e.json().catch(() => null),
+            st = await readRestJson(Pe);
           if (Y) return;
           const gs = Array.isArray((_e = st == null ? void 0 : st.data) == null ? void 0 : _e.groups)
               ? st.data.groups.map(px)
@@ -258,12 +264,13 @@ export function MenuItemsPage() {
                 categories: Array.isArray(Ot.data.categories) ? Ot.data.categories : [],
                 tags: Array.isArray(Ot.data.tags) ? Ot.data.tags : [],
               }));
-        } catch {
+        } catch (Pe) {
           Y ||
-            W((Pe) => ({
-              ...Pe,
-              error: "Failed to load menu items.",
-            }));
+            (nlsSetLoadFailed(!0),
+            W((Oe) => ({
+              ...Oe,
+              error: loadErrorText(Pe, "menu buttons"),
+            })));
         } finally {
           Y ||
             W((Pe) => ({
@@ -343,11 +350,15 @@ export function MenuItemsPage() {
       );
     }, []),
     oe = () => {
+      if (nlsLoadFailed || H.loading) return;
       const Y = createGroupModel();
       (o((_e) => [..._e, Y]), p(Y.id), x(null), S("group"));
     },
-    xe = (Y) => {
-      window.confirm("Delete this button group and all its buttons?") &&
+    xe = async (Y) => {
+      (await confirmDialog({
+        title: "Delete button group?",
+        message: "The group and all its buttons are removed for good when you save.",
+      })) &&
         o((_e) => {
           const ge = _e.filter((fe) => fe.id !== Y);
           return (
@@ -370,8 +381,15 @@ export function MenuItemsPage() {
         x(Y.id),
         S("button"));
     },
-    Ke = (Y) => {
-      if (!_ || !window.confirm("Delete this menu button?")) return;
+    Ke = async (Y) => {
+      if (
+        !_ ||
+        !(await confirmDialog({
+          title: "Delete button?",
+          message: "The button is removed for good when you save.",
+        }))
+      )
+        return;
       const _e = _.buttons.filter((ge) => ge.id !== Y);
       (Z(_.id, {
         buttons: _e,
@@ -415,6 +433,15 @@ export function MenuItemsPage() {
             [Oe] = Pe.splice(fe, 1);
           return (Pe.splice(Te, 0, Oe), Pe);
         });
+    },
+    // The arrow keys move the row whose handle has the focus.
+    nlsKeyMove = (ev, list, id, move) => {
+      const by = ev.key === "ArrowUp" ? -1 : ev.key === "ArrowDown" ? 1 : 0;
+      if (!by) return;
+      (ev.preventDefault(), ev.stopPropagation());
+      const next = list[list.findIndex((x) => x.id === id) + by],
+        handle = ev.currentTarget;
+      next && (move(id, next.id), window.requestAnimationFrame(() => handle.focus()));
     },
     De = (Y, _e) => {
       if (!_ || !Y || !_e || Y === _e) return;
@@ -479,7 +506,7 @@ export function MenuItemsPage() {
         error: "",
       }));
       try {
-        const ge = await fetch(`${A}nexulesuite_/v1/menu-items`, {
+        const ge = await revFetch(`${A}nexulesuite_/v1/menu-items`, {
             method: "POST",
             credentials: "same-origin",
             headers: {
@@ -491,17 +518,18 @@ export function MenuItemsPage() {
               globalFontSize: y,
             }),
           }),
-          fe = await ge.json();
+          fe = await ge.json().catch(() => null);
         if (!ge.ok || (fe == null ? void 0 : fe.success) !== !0)
-          throw new Error((fe == null ? void 0 : fe.message) || "Save failed.");
+          throw new Error((fe == null ? NLS_BAD_ANSWER : fe.message) || "Save failed.");
         const Te = Array.isArray((Y = fe == null ? void 0 : fe.data) == null ? void 0 : Y.groups) ? fe.data.groups : a,
           Pe =
             typeof ((_e = fe == null ? void 0 : fe.data) == null ? void 0 : _e.globalFontSize) == "number"
               ? fe.data.globalFontSize
               : y;
-        (o(Te),
+        // Edits made while the save was running stay on screen, still unsaved.
+        (o((cur) => (cur === a ? Te : cur)),
           d(Te),
-          P(Pe),
+          P((cur) => (cur === y ? Pe : cur)),
           T(Pe),
           W({
             loading: !1,
@@ -533,7 +561,7 @@ export function MenuItemsPage() {
       ${Y.cssClass || ""}
     `,
         style: {
-          backgroundColor: ((fe = Y.style) == null ? void 0 : fe.bg) || "#2563eb",
+          backgroundColor: ((fe = Y.style) == null ? void 0 : fe.bg) || "#3b3fd8",
           color: ((Te = Y.style) == null ? void 0 : Te.text) || "#ffffff",
           padding: `${((Pe = Y.style) == null ? void 0 : Pe.paddingVertical) || 12}px ${((Oe = Y.style) == null ? void 0 : Oe.paddingHorizontal) || 24}px`,
           borderRadius: `${(($e = Y.style) == null ? void 0 : $e.radius) || 8}px`,
@@ -992,7 +1020,7 @@ export function MenuItemsPage() {
                     children: [
                       e.jsx(ColorField, {
                         label: "Background",
-                        value: ((_e = Y.style) == null ? void 0 : _e.bg) || "#10b981",
+                        value: ((_e = Y.style) == null ? void 0 : _e.bg) || "#3b3fd8",
                         onChange: ($e) => he(_.id, Y.id, "bg", $e),
                       }),
                       e.jsx(ColorField, {
@@ -1101,6 +1129,7 @@ export function MenuItemsPage() {
         e.jsxs("button", {
           type: "button",
           onClick: oe,
+          disabled: nlsLoadFailed || H.loading,
           className: "nls-btn nls-btn--secondary",
           children: [
             e.jsx(dt, {
@@ -1126,6 +1155,8 @@ export function MenuItemsPage() {
       ],
     }),
     footer: e.jsx(StickyFooter, {
+      status: "Ready",
+      dirty: L,
       actions: e.jsxs(e.Fragment, {
         children: [
           e.jsx("button", {
@@ -1138,7 +1169,7 @@ export function MenuItemsPage() {
           e.jsx("button", {
             type: "button",
             onClick: _n,
-            disabled: H.saving || !L,
+            disabled: H.saving || nlsLoadFailed || !L,
             className: "nls-btn nls-btn--primary",
             children: H.saving ? "Saving…" : "Save All Buttons",
           }),
@@ -1179,6 +1210,7 @@ export function MenuItemsPage() {
                           e.jsx("button", {
                             type: "button",
                             onClick: oe,
+                            disabled: nlsLoadFailed || H.loading,
                             className: "nls-icon-btn nls-icon-btn--primary",
                             title: "Add group",
                             "aria-label": "Add group",
@@ -1234,9 +1266,10 @@ export function MenuItemsPage() {
                                           (ie(null), me(null));
                                         },
                                         onClick: (Te) => Te.stopPropagation(),
+                                        onKeyDown: (Te) => nlsKeyMove(Te, a, Y.id, St),
                                         className: "nls-list-row__handle",
-                                        title: "Drag to reorder",
-                                        "aria-label": "Drag to reorder",
+                                        title: "Drag to reorder, or use the arrow keys",
+                                        "aria-label": `Move ${Y.name || "group"}: drag, or press the up or down arrow key`,
                                         children: e.jsx(Ni, {
                                           size: 16,
                                         }),
@@ -1384,9 +1417,10 @@ export function MenuItemsPage() {
                                           (te(null), ee(null));
                                         },
                                         onClick: (ge) => ge.stopPropagation(),
+                                        onKeyDown: (ge) => nlsKeyMove(ge, _.buttons, Y.id, De),
                                         className: "nls-list-row__handle",
-                                        title: "Drag to reorder",
-                                        "aria-label": "Drag to reorder",
+                                        title: "Drag to reorder, or use the arrow keys",
+                                        "aria-label": `Move ${Y.label || "button"}: drag, or press the up or down arrow key`,
                                         children: e.jsx(Ni, {
                                           size: 16,
                                         }),
@@ -1494,6 +1528,7 @@ export function MenuItemsPage() {
                         children: e.jsxs("button", {
                           type: "button",
                           onClick: oe,
+                          disabled: nlsLoadFailed || H.loading,
                           className: "nls-btn nls-btn--primary",
                           children: [
                             e.jsx(dt, {

@@ -15,6 +15,10 @@
 		} );
 	}
 
+	// Patches run several times to catch elements that appear late. An element is rewritten once;
+	// later runs only put back classes that went missing, so other scripts keep what they added.
+	var patched = typeof WeakMap === 'function' ? new WeakMap() : null;
+
 	function applyOne( p ) {
 		if ( ! p || ! p.selector ) {
 			return;
@@ -42,6 +46,18 @@
 		var idAttr = typeof p.idAttr === 'string' ? p.idAttr : '';
 		var href = typeof p.href === 'string' ? p.href : '';
 		var wrap = !! p.wrap;
+
+		if ( patched && patched.get( el ) === p ) {
+			cls.split( /\s+/ ).forEach( function ( name ) {
+				if ( name ) {
+					el.classList.add( name );
+				}
+			} );
+			return;
+		}
+		if ( patched ) {
+			patched.set( el, p );
+		}
 
 		if ( cls ) {
 			el.setAttribute( 'class', cls );

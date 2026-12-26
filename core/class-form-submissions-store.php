@@ -17,6 +17,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+require_once __DIR__ . '/class-form-files.php';
+
 /**
  * Persists submissions locally and POSTs JSON to integration URLs (HubSpot workflows,
  * Salesforce platform events via middleware, Zapier/Make, etc.).
@@ -58,6 +60,8 @@ final class Form_Submissions_Store {
 		$days  = self::retention_days();
 		$cut   = wp_date( 'Y-m-d H:i:s', time() - ( $days * DAY_IN_SECONDS ) );
 
+		Form_Files::purge_older_than( $days );
+
 		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.NotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter -- table from trusted prefix; retention purge.
 		$ok = $wpdb->query( $wpdb->prepare( "DELETE FROM {$table} WHERE created_at < %s", $cut ) );
 
@@ -69,23 +73,23 @@ final class Form_Submissions_Store {
 	 *
 	 * @param string               $form_id Form id (truncated for form_key column).
 	 * @param array<string,mixed>  $payload Must include {@see self::PAYLOAD_ENTRY_KEY} for field map.
-	 * @return void
+	 * @return bool Whether the row was written.
 	 */
-	public static function insert( string $form_id, array $payload ): void {
+	public static function insert( string $form_id, array $payload ): bool {
 		global $wpdb;
 
 		$form_id = sanitize_text_field( $form_id );
 		if ( '' === $form_id ) {
-			return;
+			return false;
 		}
 
 		$table = self::table();
 		$json  = wp_json_encode( $payload );
 		if ( ! is_string( $json ) ) {
-			return;
+			return false;
 		}
 
-		$wpdb->insert( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- custom submissions table insert.
+		return (bool) $wpdb->insert( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- custom submissions table insert.
 			$table,
 			array(
 				'form_key'   => substr( $form_id, 0, 64 ),
@@ -115,14 +119,16 @@ final class Form_Submissions_Store {
 	 * @param string $from   `Y-m-d` lower bound, or ''.
 	 * @param string $to     `Y-m-d` upper bound, or ''.
 	 * @param string $search Free text matched against the form key and payload.
-	 * @param int    $limit  Row cap (1..1000).
+	 * @param int    $limit  Row cap (1..5000).
+	 * @param int    $offset Rows to skip.
+	 * @param int    $total  Set to the number of rows that match, whatever the cap.
 	 * @return array<int, array{id:int, formKey:string, formName:string, submittedAt:string, pageUrl:string, mailSent:?bool, fields:array<int,array{label:string,value:string}>}>
 	 */
-	public static function list_submissions( string $from = '', string $to = '', string $search = '', int $limit = 500 ): array {
+	public static function list_submissions( string $from = '', string $to = '', string $search = '', int $limit = 500, int $offset = 0, int &$total = 0 ): array {
 		global $wpdb;
 
 		$table = self::table();
-		$limit = max( 1, min( 1000, $limit ) );
+		$limit = max( 1, min( 5000, $limit ) );
 
 		$where  = array( '1=1' );
 		$params = array();
@@ -137,25 +143,30 @@ final class Form_Submissions_Store {
 		}
 		if ( '' !== $search ) {
 			$like     = '%' . $wpdb->esc_like( $search ) . '%';
-			$where[]  = '(form_key LIKE %s OR payload LIKE %s)';
+			// The payload is JSON: non-ASCII letters and slashes are stored escaped there.
+			$where[]  = '(form_key LIKE %s OR payload LIKE %s OR payload LIKE %s)';
 			$params[] = $like;
 			$params[] = $like;
+			$params[] = '%' . $wpdb->esc_like( substr( (string) wp_json_encode( $search ), 1, -1 ) ) . '%';
 		}
 
 		$where_sql = implode( ' AND ', $where );
 
-		// Placeholder order across the query: %i (FROM), then the WHERE values, then %d (LIMIT).
+		// Placeholder order across the query: %i (FROM), then the WHERE values, then %d %d (LIMIT, OFFSET).
 		array_unshift( $params, $table );
-		$params[] = $limit;
+		$count_params = $params;
+		$params[]     = $limit;
+		$params[]     = max( 0, $offset );
 
 		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- $where_sql is assembled from literal fragments above; every value, and the table name, is bound through prepare(). The sniff cannot count args passed as one array, which prepare() supports.
 		$rows = $wpdb->get_results(
 			$wpdb->prepare(
-				"SELECT id, form_key, payload, created_at FROM %i WHERE {$where_sql} ORDER BY created_at DESC, id DESC LIMIT %d",
+				"SELECT id, form_key, payload, created_at FROM %i WHERE {$where_sql} ORDER BY created_at DESC, id DESC LIMIT %d OFFSET %d",
 				$params
 			),
 			ARRAY_A
 		);
+		$total = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM %i WHERE {$where_sql}", $count_params ) );
 		// phpcs:enable
 		if ( ! is_array( $rows ) ) {
 			return array();
@@ -176,6 +187,7 @@ final class Form_Submissions_Store {
 				'pageUrl'     => (string) ( $payload['page_url'] ?? '' ),
 				'mailSent'    => array_key_exists( 'mail_sent', $payload ) ? (bool) $payload['mail_sent'] : null,
 				'fields'      => self::submission_fields( $payload ),
+				'files'       => self::submission_files( $payload ),
 			);
 		}
 
@@ -270,6 +282,51 @@ final class Form_Submissions_Store {
 	}
 
 	/**
+	 * Files sent with a submission. Administrators only: reports for clients leave them out.
+	 *
+	 * @param array<string,mixed> $payload Decoded payload.
+	 * @return array<int, array{label:string, name:string, size:string, url:string}> Empty url: the file is gone.
+	 */
+	private static function submission_files( array $payload ): array {
+		$out = array();
+		foreach ( isset( $payload['files'] ) && is_array( $payload['files'] ) ? $payload['files'] : array() as $file ) {
+			if ( ! is_array( $file ) ) {
+				continue;
+			}
+			$key   = $file['key'] ?? '';
+			$out[] = array(
+				'label' => (string) ( $file['field'] ?? '' ),
+				'name'  => (string) ( $file['name'] ?? '' ),
+				'size'  => (string) size_format( (int) ( $file['size'] ?? 0 ) ),
+				'url'   => '' !== Form_Files::path( $key ) ? Form_Files::url( $key ) : '',
+			);
+		}
+
+		return $out;
+	}
+
+	/**
+	 * Name a visitor gave a stored file.
+	 *
+	 * @param string $key File key.
+	 * @return string Empty when no submission holds the file.
+	 */
+	public static function file_name( string $key ): string {
+		global $wpdb;
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- custom table.
+		$json    = $wpdb->get_var( $wpdb->prepare( 'SELECT payload FROM %i WHERE payload LIKE %s LIMIT 1', self::table(), '%"' . $wpdb->esc_like( $key ) . '"%' ) );
+		$payload = is_string( $json ) ? json_decode( $json, true ) : null;
+		foreach ( is_array( $payload ) && isset( $payload['files'] ) && is_array( $payload['files'] ) ? $payload['files'] : array() as $file ) {
+			if ( is_array( $file ) && ( $file['key'] ?? '' ) === $key ) {
+				return (string) ( $file['name'] ?? '' );
+			}
+		}
+
+		return '';
+	}
+
+	/**
 	 * Renders a submitted value as one string (checkbox groups arrive as arrays).
 	 *
 	 * @param mixed $value Raw value.
@@ -318,6 +375,13 @@ final class Form_Submissions_Store {
 		$in    = implode( ',', array_fill( 0, count( $ids ), '%d' ) );
 
 		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		$payloads = $wpdb->get_col(
+			$wpdb->prepare(
+				// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- $in is a generated run of '%d' only; table and ids are bound below.
+				"SELECT payload FROM %i WHERE id IN ({$in})",
+				array_merge( array( $table ), $ids )
+			)
+		);
 		$ok = $wpdb->query(
 			$wpdb->prepare(
 				// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- $in is a generated run of '%d' only; table and ids are bound below.
@@ -326,6 +390,14 @@ final class Form_Submissions_Store {
 			)
 		);
 		// phpcs:enable
+
+		// The files go with the rows that held them.
+		foreach ( false === $ok ? array() : (array) $payloads as $json ) {
+			$payload = json_decode( (string) $json, true );
+			if ( is_array( $payload ) && isset( $payload['files'] ) && is_array( $payload['files'] ) ) {
+				Form_Files::delete( array_column( $payload['files'], 'key' ) );
+			}
+		}
 
 		return is_int( $ok ) ? $ok : 0;
 	}

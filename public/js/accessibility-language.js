@@ -77,6 +77,8 @@
 				Object.keys(state).forEach(function (k) {
 					if (typeof parsed[k] !== 'undefined') state[k] = parsed[k];
 				});
+				// Nothing is being read aloud on a page that has just loaded.
+				state.tts = false;
 			}
 		} catch (e) {}
 	}
@@ -209,7 +211,27 @@
 		});
 	}
 
+	/** A card with its own buttons: a group, because a button may not contain other buttons. */
+	function groupCard(opts) {
+		var main = el('button', {
+			type: 'button',
+			className: 'nexulesuite_a11y-card__main',
+			'aria-pressed': opts.on ? 'true' : 'false',
+			onClick: opts.onClick,
+		}, [
+			cardIcon(opts.icon),
+			el('span', { className: 'nexulesuite_a11y-card__label', text: opts.label }),
+		]);
+		return el('div', {
+			className: 'nexulesuite_a11y-card nexulesuite_a11y-card--group' + (opts.wide ? ' nexulesuite_a11y-card--wide' : '') + (opts.on ? ' is-on' : ''),
+			'data-key': opts.key || '',
+			role: 'group',
+			'aria-label': opts.label,
+		}, [main, opts.extra]);
+	}
+
 	function card(opts) {
+		if (opts.extra) return groupCard(opts);
 		var btn = el('button', {
 			type: 'button',
 			className: 'nexulesuite_a11y-card' + (opts.wide ? ' nexulesuite_a11y-card--wide' : '') + (opts.on ? ' is-on' : ''),
@@ -220,7 +242,6 @@
 			cardIcon(opts.icon),
 			el('span', { className: 'nexulesuite_a11y-card__label', text: opts.label }),
 		]);
-		if (opts.extra) btn.appendChild(opts.extra);
 		return btn;
 	}
 
@@ -230,7 +251,7 @@
 			var key = node.getAttribute('data-key');
 			var on = false;
 			if (key === 'textSize') on = state.textLevel > 0;
-			else if (key === 'highContrast') on = state.highContrast;
+			else if (key === 'highContrast') on = state.highContrast || state.invert || state.darkMode || state.grayscale;
 			else if (key === 'invert') on = state.invert;
 			else if (key === 'darkMode') on = state.darkMode;
 			else if (key === 'grayscale') on = state.grayscale;
@@ -242,6 +263,12 @@
 			else if (key === 'tts') on = state.tts;
 			else if (key === 'readingMask') on = state.readingMask;
 			else if (key === 'focusIndicator') on = state.focusIndicator;
+			node.classList.toggle('is-on', on);
+			var pressed = node.querySelector('.nexulesuite_a11y-card__main') || node;
+			pressed.setAttribute('aria-pressed', on ? 'true' : 'false');
+		});
+		panel.querySelectorAll('[data-mode]').forEach(function (node) {
+			var on = !!state[node.getAttribute('data-mode')];
 			node.classList.toggle('is-on', on);
 			node.setAttribute('aria-pressed', on ? 'true' : 'false');
 		});
@@ -264,6 +291,8 @@
 		applyState();
 	}
 
+	var speaking = null;
+
 	function speakSelection() {
 		if (!window.speechSynthesis) return;
 		window.speechSynthesis.cancel();
@@ -273,12 +302,20 @@
 		}
 		if (!text.trim()) return;
 		var u = new SpeechSynthesisUtterance(text);
+		speaking = u;
+		u.onend = u.onerror = function () {
+			if (speaking !== u) return;
+			speaking = null;
+			state.tts = false;
+			applyState();
+		};
 		window.speechSynthesis.speak(u);
 		state.tts = true;
 		applyState();
 	}
 
 	function stopSpeak() {
+		speaking = null;
 		if (window.speechSynthesis) window.speechSynthesis.cancel();
 		state.tts = false;
 		applyState();
@@ -290,6 +327,7 @@
 				type: 'button',
 				text: 'A−',
 				title: t('decrease', 'Decrease'),
+				'aria-label': t('textSize', 'Text Size') + ': ' + t('decrease', 'Decrease'),
 				onClick: function (e) {
 					e.stopPropagation();
 					bumpText(-1);
@@ -299,6 +337,7 @@
 				type: 'button',
 				text: 'A+',
 				title: t('increase', 'Increase'),
+				'aria-label': t('textSize', 'Text Size') + ': ' + t('increase', 'Increase'),
 				onClick: function (e) {
 					e.stopPropagation();
 					bumpText(1);
@@ -330,6 +369,8 @@
 			el('button', {
 				type: 'button',
 				text: t('highContrast', 'High Contrast'),
+				'data-mode': 'highContrast',
+				'aria-pressed': state.highContrast ? 'true' : 'false',
 				onClick: function (e) {
 					e.stopPropagation();
 					setContrast('highContrast');
@@ -338,6 +379,8 @@
 			el('button', {
 				type: 'button',
 				text: t('invert', 'Invert'),
+				'data-mode': 'invert',
+				'aria-pressed': state.invert ? 'true' : 'false',
 				onClick: function (e) {
 					e.stopPropagation();
 					setContrast('invert');
@@ -346,6 +389,8 @@
 			el('button', {
 				type: 'button',
 				text: t('darkMode', 'Dark'),
+				'data-mode': 'darkMode',
+				'aria-pressed': state.darkMode ? 'true' : 'false',
 				onClick: function (e) {
 					e.stopPropagation();
 					setContrast('darkMode');
@@ -354,6 +399,8 @@
 			el('button', {
 				type: 'button',
 				text: t('grayscale', 'Gray'),
+				'data-mode': 'grayscale',
+				'aria-pressed': state.grayscale ? 'true' : 'false',
 				onClick: function (e) {
 					e.stopPropagation();
 					setContrast('grayscale');
@@ -381,7 +428,11 @@
 				on: state.highContrast || state.invert || state.darkMode || state.grayscale,
 				extra: contrastExtra,
 				onClick: function () {
-					setContrast('highContrast');
+					// On through any of its four modes: pressing the card turns that mode off.
+					if (state.highContrast || state.invert || state.darkMode || state.grayscale) {
+						clearContrastModes('');
+						applyState();
+					} else setContrast('highContrast');
 				},
 			}),
 			card({
@@ -468,13 +519,16 @@
 				className: 'nexulesuite_a11y-close',
 				'aria-label': t('closePanel', 'Close'),
 				text: '×',
-				onClick: closePanel,
+				onClick: function () {
+					closePanel(true);
+				},
 			}),
 		]);
 
 		panel = el('div', {
 			className: 'nexulesuite_a11y-panel nexulesuite_a11y-panel--' + (cfg.buttonPosition || 'right'),
 			role: 'dialog',
+			tabindex: '-1',
 			'aria-label': t('accessibility', 'Accessibility'),
 		}, [
 			head,
@@ -509,12 +563,12 @@
 	}
 
 	function currentLang() {
+		/*
+		 * Google Translate goes by its cookie alone. The copy in localStorage outlives it, and
+		 * trusting that copy made a click on the wanted language do nothing on an untranslated page.
+		 */
 		var fromCookie = langFromGoogTransCookie();
 		if (fromCookie) return fromCookie;
-		try {
-			var stored = localStorage.getItem(LANG_KEY);
-			if (stored) return stored;
-		} catch (e) {}
 		return cfg.defaultLanguage || 'en';
 	}
 
@@ -680,9 +734,7 @@
 				toggleLangMenu();
 			},
 			html:
-				'<img class="nexulesuite_a11y-fab__icon" src="' +
-				((cfg.icons && cfg.icons.translate) || '') +
-				'" alt="" width="26" height="26" decoding="async" /><span class="nexulesuite_a11y-lang-btn__label">' +
+				'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 8 6 6"/><path d="m4 14 6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="m22 22-5-10-5 10"/><path d="M14 18h6"/></svg><span class="nexulesuite_a11y-lang-btn__label">' +
 				escHtml(langLabel) +
 				'</span>' +
 				dockTipHtml(langLabel),
@@ -760,7 +812,9 @@
 	function buildCustomButton() {
 		if (!cfg.customButtonEnabled || !cfg.customButtonUrl) return null;
 		var iconKey = cfg.customButtonIcon || 'link';
-		var tipLabel = customButtonTipLabel(iconKey);
+		// "Custom" is the untouched default, so the icon's own name says more.
+		var ownLabel = String(cfg.customButtonLabel || '').trim();
+		var tipLabel = ownLabel && ownLabel !== 'Custom' ? ownLabel : customButtonTipLabel(iconKey);
 		var link = el('a', {
 			className: 'nexulesuite_a11y-custom-btn',
 			href: cfg.customButtonUrl,
@@ -831,7 +885,7 @@
 			if (computed && computed !== 'rgba(0, 0, 0, 0)' && computed !== 'transparent') {
 				bg = computed;
 			} else {
-				bg = '#2563eb';
+				bg = '#3b3fd8';
 			}
 		}
 
@@ -1013,16 +1067,20 @@
 		closeLangMenu();
 		panel.classList.add('is-open');
 		fab.setAttribute('aria-expanded', 'true');
+		panel.focus({ preventScroll: true });
 	}
 
-	function closePanel() {
+	/** @param {boolean} [giveFocusBack] True when the visitor closed it by keyboard or button. */
+	function closePanel(giveFocusBack) {
+		var hadFocus = panel.contains(document.activeElement);
 		open = false;
 		panel.classList.remove('is-open');
 		fab.setAttribute('aria-expanded', 'false');
+		if (giveFocusBack === true && hadFocus) fab.focus({ preventScroll: true });
 	}
 
 	function togglePanel() {
-		if (open) closePanel();
+		if (open) closePanel(true);
 		else openPanel();
 	}
 
@@ -1094,9 +1152,7 @@
 				'aria-controls': 'nexulesuite-a11y-panel',
 				onClick: togglePanel,
 				html:
-					'<img class="nexulesuite_a11y-fab__icon" src="' +
-					((cfg.icons && cfg.icons.accessibility) || '') +
-					'" alt="" width="26" height="26" decoding="async" />' +
+					'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="16" cy="4" r="1"/><path d="m18 19 1-7-6 1"/><path d="m5 8 3-3 5.5 3-2.36 3.5"/><path d="M4.24 14.5a5 5 0 0 0 6.88 6"/><path d="M13.76 17.5a5 5 0 0 0-6.88-6"/></svg>' +
 					dockTipHtml(a11yTip),
 			});
 		}
@@ -1142,7 +1198,24 @@
 				closeLangMenu();
 				return;
 			}
-			if (cfg.accessibilityEnabled && open) closePanel();
+			if (cfg.accessibilityEnabled && open) closePanel(true);
+		});
+		// On a phone the dock sits over the form; step aside while someone is filling in a field.
+		function typingIn(node) {
+			return !!(
+				node &&
+				node.matches &&
+				node.matches('input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]):not([type="range"]), textarea, select, [contenteditable="true"]') &&
+				!root.contains(node)
+			);
+		}
+		document.addEventListener('focusin', function (e) {
+			if (dock) dock.classList.toggle('is-aside', typingIn(e.target));
+		});
+		document.addEventListener('focusout', function () {
+			setTimeout(function () {
+				if (dock && !typingIn(document.activeElement)) dock.classList.remove('is-aside');
+			}, 0);
 		});
 		document.addEventListener('click', function (e) {
 			if (dock && !dock.contains(e.target)) {
@@ -1193,11 +1266,11 @@
 
 	function applyButtonColors(target) {
 		if (!target) return;
-		var a11yBg = cfg.accessibilityButtonBg || '#0f766e';
+		var a11yBg = cfg.accessibilityButtonBg || '#3b3fd8';
 		var a11yText = cfg.accessibilityButtonText || '#ffffff';
 		var langBg = cfg.languageButtonBg || a11yBg;
 		var langText = cfg.languageButtonText || a11yText;
-		var customBg = cfg.customButtonBg || '#2563eb';
+		var customBg = cfg.customButtonBg || '#3b3fd8';
 		var customText = cfg.customButtonText || '#ffffff';
 		target.style.setProperty('--nls-a11y-accent', a11yBg);
 		target.style.setProperty('--nls-a11y-btn-bg', a11yBg);
@@ -1206,7 +1279,7 @@
 		target.style.setProperty('--nls-lang-btn-text', langText);
 		target.style.setProperty('--nls-custom-btn-bg', customBg);
 		target.style.setProperty('--nls-custom-btn-text', customText);
-		target.style.setProperty('--nls-chat-btn-bg', cfg.liveChatButtonBg || '#2563eb');
+		target.style.setProperty('--nls-chat-btn-bg', cfg.liveChatButtonBg || '#3b3fd8');
 		target.style.setProperty('--nls-chat-btn-text', cfg.liveChatButtonText || '#ffffff');
 		target.style.setProperty('--nls-chat-btn-icon', resolveDockIconPx() + 'px');
 	}

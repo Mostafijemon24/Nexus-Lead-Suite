@@ -51,6 +51,7 @@ function allowed_form_html(): array {
 		'aria-valuemax'   => true,
 		'aria-valuemin'   => true,
 		'aria-valuenow'   => true,
+		'data-*'          => true,
 		'data-action'     => true,
 		'data-default'    => true,
 		'data-event'      => true,
@@ -93,6 +94,7 @@ function allowed_form_html(): array {
 		'textarea' => array( 'name' => true, 'rows' => true, 'cols' => true, 'placeholder' => true, 'required' => true, 'disabled' => true, 'readonly' => true, 'maxlength' => true, 'wrap' => true ),
 		'button'   => array( 'type' => true, 'name' => true, 'value' => true, 'disabled' => true ),
 		'label'    => array( 'for' => true ),
+		'output'   => array( 'for' => true, 'name' => true ),
 		'fieldset' => array( 'disabled' => true, 'name' => true ),
 		'legend'   => array(),
 		'datalist' => array(),
@@ -120,6 +122,59 @@ function allowed_form_html(): array {
 	}
 
 	return $tags;
+}
+
+/**
+ * Cleans one line of plain text without changing what was typed.
+ *
+ * sanitize_text_field() turns a lone "<" into "&lt;" and deletes "%ab"-like pairs, so "Age < 18"
+ * or "50%de" came back altered. This removes the same dangerous parts (tags, scripts, control
+ * characters, broken UTF-8) and leaves the rest alone. The result is text, not HTML: escape on output.
+ *
+ * @param mixed $raw Raw value.
+ * @return string
+ */
+function clean_plain_text( $raw ): string {
+	if ( ! is_scalar( $raw ) ) {
+		return '';
+	}
+	// Text saved by an earlier version may hold "&lt;" where "<" was typed.
+	$text = strip_tags_only( str_replace( '&lt;', '<', wp_check_invalid_utf8( (string) $raw ) ) );
+	$text = (string) preg_replace( '/[\x00-\x1F\x7F]+/', ' ', $text );
+
+	return trim( (string) preg_replace( '/ {2,}/', ' ', $text ) );
+}
+
+/**
+ * Same as {@see clean_plain_text()}, keeping line breaks.
+ *
+ * @param mixed $raw Raw value.
+ * @return string
+ */
+function clean_plain_textarea( $raw ): string {
+	if ( ! is_scalar( $raw ) ) {
+		return '';
+	}
+	// Text saved by an earlier version may hold "&lt;" where "<" was typed.
+	$text = strip_tags_only( str_replace( '&lt;', '<', wp_check_invalid_utf8( (string) $raw ) ) );
+
+	return trim( (string) preg_replace( '/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]+/', '', $text ) );
+}
+
+/**
+ * Removes markup but not a "<" that does not start a tag.
+ *
+ * @param string $text Text.
+ * @return string
+ */
+function strip_tags_only( string $text ): string {
+	do {
+		$before = $text;
+		$text   = (string) preg_replace( '@<(script|style)\b[^>]*>.*?</\1\s*>@si', '', $text );
+		$text   = (string) preg_replace( '@<!--.*?-->|<[/!?]?[a-z][^<>]*>@si', '', $text );
+	} while ( $text !== $before );
+
+	return $text;
 }
 
 /**

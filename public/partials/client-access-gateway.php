@@ -61,10 +61,9 @@ $nexulesuite_report_url = static function ( array $extra = array() ) use ( $nexu
 };
 
 $nexulesuite_ca_tab_labels = array(
-	'all'           => __( 'All', 'nexus-lead-suite' ),
-	'forms'         => __( 'Forms', 'nexus-lead-suite' ),
-	'calls'         => __( 'Calls', 'nexus-lead-suite' ),
-	'consultations' => __( 'Consultations', 'nexus-lead-suite' ),
+	'all'          => __( 'All', 'nexus-lead-suite' ),
+	'forms'        => __( 'Forms', 'nexus-lead-suite' ),
+	'calls'        => __( 'Calls', 'nexus-lead-suite' ),
 	'interactions'  => __( 'Interactions', 'nexus-lead-suite' ),
 );
 
@@ -77,6 +76,21 @@ $nexulesuite_ca_summary = is_array( $nexulesuite_ca_report['summary'] ?? null ) 
 $nexulesuite_ca_forms   = is_array( $nexulesuite_ca_report['forms'] ?? null ) ? $nexulesuite_ca_report['forms'] : array();
 $nexulesuite_ca_chats   = is_array( $nexulesuite_ca_report['chats'] ?? null ) ? $nexulesuite_ca_report['chats'] : array();
 $nexulesuite_ca_meta    = is_array( $nexulesuite_ca_report['meta'] ?? null ) ? $nexulesuite_ca_report['meta'] : array();
+
+/* Says so when a list stops at the row limit. */
+$nexulesuite_ca_cut = static function ( string $section, int $shown ) use ( $nexulesuite_ca_meta ): void {
+	$total = (int) ( $nexulesuite_ca_meta['totals'][ $section ] ?? 0 );
+	if ( $total > $shown ) {
+		echo '<p class="nexulesuite_ca-note">' . esc_html(
+			sprintf(
+				/* translators: 1: rows shown, 2: rows in total. */
+				__( 'Only the newest %1$d of %2$d are listed. Choose a shorter period to see the rest.', 'nexus-lead-suite' ),
+				$shown,
+				$total
+			)
+		) . '</p>';
+	}
+};
 
 ?>
 <!DOCTYPE html>
@@ -171,6 +185,7 @@ $nexulesuite_ca_meta    = is_array( $nexulesuite_ca_report['meta'] ?? null ) ? $
 					</p>
 				<?php endif; ?>
 
+				<?php $nexulesuite_ca_cut( 'forms', count( $nexulesuite_ca_forms ) ); ?>
 				<?php if ( empty( $nexulesuite_ca_forms ) ) : ?>
 					<div class="empty"><?php esc_html_e( 'No submissions match these filters.', 'nexus-lead-suite' ); ?></div>
 				<?php else : ?>
@@ -199,6 +214,7 @@ $nexulesuite_ca_meta    = is_array( $nexulesuite_ca_report['meta'] ?? null ) ? $
 			<section class="nexulesuite_ca-section">
 				<h2><?php echo esc_html( sprintf( /* translators: %d: count. */ __( 'Chat conversations (%d)', 'nexus-lead-suite' ), count( $nexulesuite_ca_chats ) ) ); ?></h2>
 
+				<?php $nexulesuite_ca_cut( 'chats', count( $nexulesuite_ca_chats ) ); ?>
 				<?php if ( empty( $nexulesuite_ca_chats ) ) : ?>
 					<div class="empty"><?php esc_html_e( 'No conversations match these filters.', 'nexus-lead-suite' ); ?></div>
 				<?php else : ?>
@@ -236,6 +252,7 @@ $nexulesuite_ca_meta    = is_array( $nexulesuite_ca_report['meta'] ?? null ) ? $
 		<?php if ( $nexulesuite_ca_can( 'activities' ) ) : ?>
 
 		<h2 class="nexulesuite_ca-section-title"><?php esc_html_e( 'Activity', 'nexus-lead-suite' ); ?></h2>
+		<?php $nexulesuite_ca_cut( 'activities', count( $nexulesuite_ca_rows ) ); ?>
 
 		<div class="tabs">
 			<?php foreach ( $nexulesuite_ca_tab_labels as $nexulesuite_ca_tid => $nexulesuite_ca_tlabel ) : ?>
@@ -275,7 +292,7 @@ $nexulesuite_ca_meta    = is_array( $nexulesuite_ca_report['meta'] ?? null ) ? $
 					<?php foreach ( $nexulesuite_ca_rows as $nexulesuite_ca_row ) : ?>
 						<?php
 						$nexulesuite_ca_key  = isset( $nexulesuite_ca_row['categoryKey'] ) ? (string) $nexulesuite_ca_row['categoryKey'] : 'forms';
-						$nexulesuite_ca_bcls = 'forms' === $nexulesuite_ca_key ? 'b-forms' : ( 'calls' === $nexulesuite_ca_key ? 'b-calls' : ( 'consultations' === $nexulesuite_ca_key ? 'b-consult' : 'b-interactions' ) );
+						$nexulesuite_ca_bcls = 'forms' === $nexulesuite_ca_key ? 'b-forms' : ( 'calls' === $nexulesuite_ca_key ? 'b-calls' : 'b-interactions' );
 						$nexulesuite_ca_mcls = isset( $nexulesuite_ca_row['mailSent'] ) ? ( ! empty( $nexulesuite_ca_row['mailSent'] ) ? 'm-sent' : 'm-fail' ) : 'm-na';
 						?>
 						<tr>

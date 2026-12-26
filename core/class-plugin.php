@@ -25,6 +25,7 @@ final class Plugin {
 	 * @return void
 	 */
 	public function run(): void {
+		$this->prime_options();
 
 		add_filter( 'rest_json_encode_options', array( $this, 'rest_json_encode_options' ), 10, 2 );
 		add_action( 'plugins_loaded', array( $this, 'load_textdomain' ) );
@@ -43,9 +44,82 @@ final class Plugin {
 		add_action( 'init', array( $this, 'schedule_form_submissions_purge' ), 25 );
 		add_action( 'nexulesuite_purge_form_submissions', array( \nexulesuite_\Core\Form_Submissions_Store::class, 'purge_expired' ) );
 		add_action( 'nexulesuite_purge_report_pdfs', array( $this, 'purge_report_pdfs' ) );
+		add_action( 'admin_post_nexulesuite_form_file', array( $this, 'download_form_file' ) );
+		add_action( 'admin_post_nopriv_nexulesuite_form_file', array( $this, 'download_form_file' ) );
 		add_action( 'admin_init', array( $this, 'maybe_upgrade_db' ), -10 );
+		add_action( 'wp_initialize_site', array( $this, 'prepare_new_site' ), 900 );
+		add_filter( 'wpmu_drop_tables', array( $this, 'drop_tables_with_site' ), 10, 2 );
 		add_action( 'init', array( $this, 'init_admin' ) );
 		add_action( 'init', array( $this, 'init_public' ) );
+	}
+
+	/**
+	 * Loads the options every page view reads in one query instead of one query each.
+	 *
+	 * They are stored without autoload. WordPress before 6.4 has no such helper and keeps
+	 * reading them one by one.
+	 *
+	 * @return void
+	 */
+	private function prime_options(): void {
+		if ( ! function_exists( 'wp_prime_option_caches' ) ) {
+			return;
+		}
+		wp_prime_option_caches(
+			array(
+				'nexulesuite_migrate_step_option_keys_v1',
+				'nexulesuite_migrate_nav_client_off_v3',
+				'nexulesuite_migrate_auto_popup_off_v1',
+				'nexulesuite_migrate_livechat_off_v1',
+				'nexulesuite_migrate_menu_groups_v1',
+				'nexulesuite_ca_rw_ok',
+				'nexulesuite_general_settings_v1',
+				'nexulesuite_popups_v1',
+				'nexulesuite_a11y_lang_v1',
+				'nexulesuite_forms_builder_v0',
+				'nexulesuite_recaptcha_keys_v0',
+				'nexulesuite_turnstile_keys_v0',
+				'nexulesuite_menu_items_v1',
+			)
+		);
+	}
+
+	/**
+	 * Creates the tables for a site added to a network where the plugin is network-active.
+	 *
+	 * @param \WP_Site $site New site.
+	 * @return void
+	 */
+	public function prepare_new_site( $site ): void {
+		if ( ! $site instanceof \WP_Site ) {
+			return;
+		}
+		if ( ! function_exists( 'is_plugin_active_for_network' ) ) {
+			require_once ABSPATH . 'wp-admin/includes/plugin.php';
+		}
+		if ( ! is_plugin_active_for_network( nexulesuite_PLUGIN_BASENAME ) ) {
+			return;
+		}
+		require_once nexulesuite_PLUGIN_DIR . 'core/class-activator.php';
+		Activator::activate_other_site( (int) $site->blog_id );
+	}
+
+	/**
+	 * Lets WordPress drop this plugin's tables together with a deleted network site.
+	 *
+	 * @param string[] $tables  Tables to drop.
+	 * @param int      $site_id Site ID.
+	 * @return string[]
+	 */
+	public function drop_tables_with_site( $tables, $site_id ) {
+		global $wpdb;
+
+		$tables = (array) $tables;
+		foreach ( array( 'interactions', 'submissions', 'chat_logs', 'ai_vectors' ) as $name ) {
+			$tables[ 'nexulesuite_' . $name ] = $wpdb->get_blog_prefix( (int) $site_id ) . 'nexulesuite_' . $name;
+		}
+
+		return $tables;
 	}
 
 	/**
@@ -135,6 +209,16 @@ final class Plugin {
 		if ( ! wp_next_scheduled( 'nexulesuite_purge_report_pdfs' ) ) {
 			wp_schedule_event( time() + HOUR_IN_SECONDS, 'daily', 'nexulesuite_purge_report_pdfs' );
 		}
+	}
+
+	/**
+	 * Sends a file from a form submission to an administrator.
+	 *
+	 * @return void
+	 */
+	public function download_form_file(): void {
+		require_once nexulesuite_PLUGIN_DIR . 'core/class-form-submissions-store.php';
+		\nexulesuite_\Core\Form_Files::handle_download();
 	}
 
 	/**

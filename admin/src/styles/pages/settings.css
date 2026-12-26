@@ -256,7 +256,7 @@
 #nexulesuite_admin-root .nls-set-font-item__name {
 	min-width: 0;
 	overflow: hidden;
-	font-size: 15px;
+	font-size: var(--nls-fs-section);
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
@@ -280,14 +280,14 @@
 }
 
 #nexulesuite_admin-root .nls-set-font-preview__h2 {
-	font-size: 24px;
+	font-size: var(--nls-fs-page);
 	font-weight: var(--nls-fw-bold);
 	line-height: 1.25;
 	color: var(--nls-ink);
 }
 
 #nexulesuite_admin-root .nls-set-font-preview__h4 {
-	font-size: 16px;
+	font-size: var(--nls-fs-section);
 	font-weight: var(--nls-fw-semibold);
 	color: var(--nls-ink-2);
 }
@@ -356,7 +356,7 @@
 }
 
 #nexulesuite_admin-root .nls-set-chip__remove:hover:not(:disabled) {
-	background: rgba(15, 23, 42, 0.08);
+	background: rgba(21, 26, 45, 0.08);
 	color: inherit;
 }
 
@@ -560,4 +560,9 @@
 	#nexulesuite_admin-root .nexulesuite_ai-livechat .nls-ai-livechat-toolbar {
 		grid-template-columns: minmax(0, 1fr);
 	}
+}
+
+#nexulesuite_admin-root .nls-set-filebtn.is-busy {
+	opacity: 0.55;
+	pointer-events: none;
 }

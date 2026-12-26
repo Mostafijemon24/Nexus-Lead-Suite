@@ -129,7 +129,7 @@
 }
 
 #nexulesuite_admin-root .rounded-xl {
-	border-radius: 8px;
+	border-radius: var(--nls-radius-control);
 }
 
 #nexulesuite_admin-root .shadow-2xl,

@@ -23,7 +23,7 @@ No third-party service is contacted until you enable a feature and enter your ow
 </p>
 
 [Install](#install) · [Getting started](#getting-started) · [Configuration](#configuration) ·
-[Integrations](#integrations) · [Server notes](#server-notes) · [REST API](#rest-api) · [Development](#development)
+[Integrations](#integrations) · [Server notes](#server-notes) · [REST API](#rest-api) · [Development](#development) · [Changelog](#changelog)
 
 ## Features
 
@@ -37,6 +37,8 @@ you save.
 - Conditional logic, confirmation messages or redirects, per-form notifications, appearance settings, import and
   export, starter templates, and a preview that renders the form as visitors see it.
 - `[nexulesuite_form id="form-1"]` renders a form anywhere shortcodes work.
+- File uploads with type, size and count limits. Files stay outside the Media Library, only administrators can
+  download them, and they are deleted with their submission.
 - Submissions are stored for 30 days by default, with filters, a detail pane and CSV export. Each one can also be
   POSTed as JSON to a webhook.
 
@@ -92,7 +94,7 @@ you save.
 
 ## Requirements
 
-- WordPress 6.2 or newer (tested up to 7.1)
+- WordPress 6.2 or newer (tested up to 7.2)
 - PHP 7.4 or newer
 - HTTPS for the OAuth mailers and the captcha services
 - Permalinks set to anything other than *Plain*, for the REST API and the `/report-access/` route
@@ -136,7 +138,7 @@ Settings are stored in WordPress options prefixed `nexulesuite_`.
 | Auto Popup Logic | Which popup opens automatically, its triggers, and excluded pages |
 | AI Chatbot | Provider or server connection, models, knowledge-base training, FAQ, quick-action buttons, Auto-Setup |
 | SMTP / Email | Mailer, From name and address, test send |
-| Export Settings | Export and import of a full JSON backup of settings and records |
+| Export Settings | Export and import of a full JSON backup of settings and records, and the switch that erases all data when the plugin is deleted |
 
 ### `wp-config.php` constants
 
@@ -168,8 +170,8 @@ The daily WP-Cron events are `nexulesuite_purge_form_submissions` and `nexulesui
 
 ### Uninstall
 
-Deleting the plugin keeps its data unless the option `nexulesuite_erase_on_uninstall` is `1` or
-`nexulesuite_UNINSTALL_DELETE_DATA` is defined as `true`.
+Deleting the plugin keeps its data unless the erase switch under **Settings → Export Settings** is on (option
+`nexulesuite_erase_on_uninstall`) or `nexulesuite_UNINSTALL_DELETE_DATA` is defined as `true`.
 
 ## Integrations
 
@@ -281,7 +283,7 @@ The plugin runs wherever WordPress 6.2 and PHP 7.4 run. These server settings li
 
 | Setting | Affects |
 | --- | --- |
-| `upload_max_filesize`, `post_max_size` (and `client_max_body_size` on Nginx) | Importing a settings backup; logo and chat image uploads |
+| `upload_max_filesize`, `post_max_size` (and `client_max_body_size` on Nginx) | Importing a settings backup; logo and chat image uploads; files sent with a form |
 | `max_execution_time` (and `fastcgi_read_timeout` on Nginx) | Knowledge-base training on large sites; slow provider responses |
 | `memory_limit` | PDF report generation |
 
@@ -345,7 +347,8 @@ admin menu slug are `nexus-lead-suite`.
 ## Security and privacy
 
 - Admin REST routes check `manage_options`. Public routes check a nonce and apply a per-IP rate limit.
-- AI API keys and OAuth secrets are encrypted before storage.
+- AI API keys, OAuth secrets and captcha secret keys are encrypted before storage.
+- Form answers are checked against the form on the server. Answers to password fields are not stored.
 - The OAuth `state` value is a single-use transient, and the callback checks the user's capability.
 - Client report links are random tokens. Each request is checked against the sections granted to that link and its
   expiry.
@@ -393,8 +396,46 @@ define( 'nexulesuite_VITE_DEV', true );
 | Training stops early | Raise `max_execution_time` and `memory_limit`, then train again. |
 | `/report-access/` returns 404 | Re-save permalinks or run `wp rewrite flush`. |
 
+## Changelog
+
+`readme.txt` has the complete history.
+
+### 1.3.04
+
+- Two tabs: saving settings, forms, popups, buttons or email templates that were changed somewhere else in the meantime now asks first instead of overwriting them.
+- Reports: lists say how many entries there are in all, older activities can be loaded, and text a PDF cannot print is marked instead of missing. Scrolling and leaving the page now count as interactions; the empty Consultations tab is gone.
+- Form builder: content, value, range, currency sign and number of stars can be set; steps can be named; fields can be moved with the arrow keys; a deleted form's number is not used again.
+- Leaving the FAQ & Buttons or Live Chat section with unsaved changes asks first, and a form tells visitors without JavaScript that it cannot be sent.
+- Settings: captcha secrets are stored encrypted, and you can choose to erase all data when the plugin is deleted (off by default).
+- Visitors: fewer style files on form pages, automatic popups wait for an open popup, the accessibility panel works with the keyboard and screen readers, and form drafts are kept only until the tab is closed.
+
+### 1.3.03
+
+- Forms: the File Upload field works. Choose images, documents or both, the largest size, the number of files, and whether they are attached to the notification email.
+- Files are private: they are not in the Media Library, only administrators can download them (from Form Submissions or the link in the email), and they are deleted with their submission, after 30 days at the latest.
+
+### 1.3.02
+
+- Security: form answers are checked on the server (required, e-mail, number, date, phone), AI tools can no longer be steered to addresses inside your network, and the AI, chat, tracking and e-mail endpoints have limits per visitor and per site.
+- Forms: fields hidden by a rule stay hidden, Continue no longer sends a multi-step form early, checkbox groups accept any choice, two fields with the same label are both kept, and an entry is no longer lost on a page cached for longer than a day.
+- Forms: a form with a file upload field can be sent again.
+- Popups: the keyboard stays inside an open popup and returns to the link that opened it; a second message can be sent from the same popup.
+- Admin: when saved data cannot be loaded, saving is turned off so it cannot be overwritten. Edits made while a save is running are kept, and leaving a page with unsaved changes asks first.
+- Admin: Discard brings back your last saved settings, the popup heading keeps the order you type in, importing a form asks before replacing one, and the submissions CSV holds every row.
+- Fixes for multisite clean-up, uninstall, backup import, long Bengali text, dark mode, right-to-left pages and PHP notices.
+
+### 1.3.01
+
+- Design: the admin, forms, popups, chat, accessibility and language dock, mobile bar, emails, client report and PDF follow the Nexus UI Kit (colours, type, spacing, corners, states).
+- Admin: Form Submissions shows its search and filters as labelled fields and lists visitors by name and email; the save bar shows when there are unsaved changes; delete and clear actions use one confirmation dialog.
+- Forms: labels sit above their fields, multi-step forms show numbered steps and step titles with Back and Continue, and a field that stops the form shows its error message below it.
+- Popup: the floating dock hides while a popup is open, so it no longer covers the close button on phones.
+- Defaults only: colours and sizes already saved in your settings, forms and popups are kept.
+
 ## Limitations
 
+- Uploaded form files are not part of the JSON backup and are not scanned for viruses.
+- The PDF report marks letters its font does not have, such as Bengali, with `[?]`. Use the browser's Print view for those.
 - Submissions are deleted after the retention period. Send them to a CRM through the webhook if you need them longer.
 - AI providers, the OAuth mailers and the captcha services need accounts you create yourself.
 - Settings are per site on multisite.

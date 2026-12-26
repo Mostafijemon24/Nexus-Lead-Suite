@@ -184,7 +184,7 @@
   flex: 0 0 auto;
   width: 26px;
   height: 26px;
-  border-radius: 6px;
+  border-radius: var(--nls-radius-control);
   background: var(--nls-surface-3);
   color: var(--nls-ink-2);
   line-height: 0;
@@ -329,8 +329,8 @@
   width: 16px;
   height: 16px;
   border-radius: 50%;
-  background: #fff;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.25);
+  background: var(--nls-surface);
+  box-shadow: 0 1px 2px rgba(21, 26, 45, 0.25);
   transition: transform var(--nls-transition);
 }
 

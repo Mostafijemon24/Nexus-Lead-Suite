@@ -416,14 +416,15 @@ final class Client_Access {
 		nocache_headers();
 		self::touch_link( $token );
 		self::suppress_site_widgets();
+		// The address of this page is the key to the report: never pass it on.
+		header( 'Referrer-Policy: no-referrer' );
 
 		require_once nexulesuite_PLUGIN_DIR . 'core/class-report-source.php';
 
 		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- Filter-only GET params on token-gated URL.
 		$tab = isset( $_GET['tab'] ) ? sanitize_text_field( wp_unslash( (string) $_GET['tab'] ) ) : 'all';
-		if ( ! in_array( $tab, array( 'all', 'forms', 'calls', 'consultations', 'interactions' ), true ) ) {
-			$tab = 'all';
-		}
+		require_once nexulesuite_PLUGIN_DIR . 'core/class-activities-store.php';
+		$tab = \nexulesuite_\Core\Activities_Store::clean_tab( $tab );
 
 		$date_from = isset( $_GET['from'] ) ? sanitize_text_field( wp_unslash( (string) $_GET['from'] ) ) : '';
 		$date_to   = isset( $_GET['to'] ) ? sanitize_text_field( wp_unslash( (string) $_GET['to'] ) ) : '';
@@ -513,6 +514,17 @@ final class Client_Access {
 	 */
 	private static function suppress_site_widgets(): void {
 		global $wp_filter;
+
+		// The visitor tracker would log this page's address, token included.
+		add_action(
+			'wp_enqueue_scripts',
+			static function () {
+				wp_dequeue_script( 'nexulesuite_activity-tracker' );
+				wp_dequeue_script( 'nexulesuite_popup-bridge' );
+				wp_dequeue_script( 'nexulesuite_track-utils' );
+			},
+			PHP_INT_MAX
+		);
 
 		if ( ! isset( $wp_filter['wp_footer'] ) ) {
 			return;

@@ -269,7 +269,7 @@ final class Vector_Store {
 		$hits = $wpdb->get_results(
 			$wpdb->prepare(
 				// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- $placeholders is a generated run of '%d' only; table and ids are bound below.
-				"SELECT id, title, url, content, source_type FROM %i WHERE id IN ({$placeholders})",
+				"SELECT id, doc_id, title, url, content, source_type FROM %i WHERE id IN ({$placeholders})",
 				array_merge( array( $table ), $top_ids )
 			),
 			ARRAY_A
@@ -287,6 +287,7 @@ final class Vector_Store {
 				continue;
 			}
 			$out[] = array(
+				'doc_id'      => (string) $by_id[ $id ]['doc_id'],
 				'title'       => (string) $by_id[ $id ]['title'],
 				'url'         => (string) $by_id[ $id ]['url'],
 				'content'     => (string) $by_id[ $id ]['content'],

@@ -23,14 +23,19 @@ const nlsFieldNames = new Map(FIELD_CATALOG.map((f) => [f.id, f.name]));
 export function nlsFormTemplatesPage({ onNavigate: nlsNav }) {
   const [nlsBusy, nlsSetBusy] = b.useState(!1),
     [nlsErr, nlsSetErr] = b.useState(""),
-    [nlsPreview, nlsSetPreview] = b.useState(null);
+    [nlsPreview, nlsSetPreview] = b.useState(null),
+    nlsRunning = b.useRef(!1);
   const nlsUse = async (tpl) => {
+    if (nlsRunning.current) return;
+    nlsRunning.current = !0;
     (nlsSetBusy(!0), nlsSetErr(""));
     try {
       const res = await restFetch("/nexulesuite_/v1/forms");
-      const existing = Array.isArray(res?.data?.payload?.forms) ? res.data.payload.forms : [];
+      // The new form is saved together with the existing ones, so an unreadable list must stop here.
+      if (!Array.isArray(res?.data?.payload?.forms)) throw new Error("Your saved forms could not be loaded. Nothing was changed.");
+      const existing = res.data.payload.forms;
       const normalized = existing.map(normalizeForm);
-      const id = Jd(normalized);
+      const id = Jd(normalized, res.data.payload.lastFormNumber);
       const form = formFromTemplate(tpl, id);
       const next = [...normalized, form];
       await restFetch("/nexulesuite_/v1/forms", {
@@ -45,6 +50,7 @@ export function nlsFormTemplatesPage({ onNavigate: nlsNav }) {
     } catch (err) {
       nlsSetErr((err && err.message) || "Could not create form from template.");
     } finally {
+      nlsRunning.current = !1;
       nlsSetBusy(!1);
     }
   };

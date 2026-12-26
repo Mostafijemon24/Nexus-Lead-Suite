@@ -52,24 +52,29 @@ final class Activities_Store {
 	 * @param string               $page_url      Current page URL.
 	 * @param array<string,mixed>  $meta          JSON-safe meta (sanitized by caller).
 	 * @param string               $referrer_url  Optional referrer.
-	 * @return void
+	 * @return bool Whether the row was written.
 	 */
-	public static function record_interaction( string $event_type, string $target_key, string $page_url, array $meta = array(), string $referrer_url = '' ): void {
+	public static function record_interaction( string $event_type, string $target_key, string $page_url, array $meta = array(), string $referrer_url = '' ): bool {
 		global $wpdb;
 
 		$event_type = sanitize_key( $event_type );
 		if ( '' === $event_type ) {
-			return;
+			return false;
 		}
 
-		$table = self::table();
+		$table        = self::table();
+		$page_url     = self::redact_url( $page_url );
+		$referrer_url = self::redact_url( $referrer_url );
+		if ( isset( $meta['href'] ) && is_string( $meta['href'] ) ) {
+			$meta['href'] = self::redact_url( $meta['href'] );
+		}
 
-		$wpdb->insert( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- custom activities table insert.
+		return (bool) $wpdb->insert( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- custom activities table insert.
 			$table,
 			array(
 				'session_key'   => '',
 				'event_type'    => substr( $event_type, 0, 64 ),
-				'target_key'    => substr( $target_key, 0, 191 ),
+				'target_key'    => mb_substr( $target_key, 0, 191 ),
 				'page_url'      => '' !== $page_url ? esc_url_raw( $page_url ) : '',
 				'referrer_url'  => '' !== $referrer_url ? esc_url_raw( $referrer_url ) : '',
 				'meta'          => wp_json_encode( $meta ),
@@ -79,6 +84,16 @@ final class Activities_Store {
 			),
 			array( '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s' )
 		);
+	}
+
+	/**
+	 * Removes a client report token from a URL so the log can never hand out access.
+	 *
+	 * @param string $url URL.
+	 * @return string
+	 */
+	public static function redact_url( string $url ): string {
+		return false === stripos( $url, 'token=' ) ? $url : (string) remove_query_arg( 'token', $url );
 	}
 
 	/**
@@ -111,13 +126,11 @@ final class Activities_Store {
 	 * @param array<int,string>  $summary_lines Lines shown in emails / summary.
 	 * @param bool               $mail_sent     Whether wp_mail succeeded.
 	 * @param string             $popup_event   Popup data-event id when submitted inside overlay (empty for inline/page forms).
-	 * @return void
+	 * @return bool Whether the entry was written to the log.
 	 */
-	public static function record_form_submission( string $form_id, string $form_name, string $page_url, array $summary_lines, bool $mail_sent, string $popup_event = '' ): void {
+	public static function record_form_submission( string $form_id, string $form_name, string $page_url, array $summary_lines, bool $mail_sent, string $popup_event = '' ): bool {
 		$popup_event = sanitize_text_field( $popup_event );
-		if ( strlen( $popup_event ) > 120 ) {
-			$popup_event = substr( $popup_event, 0, 120 );
-		}
+		$popup_event = mb_substr( $popup_event, 0, 120 );
 
 		$type = '' !== $popup_event ? 'popup_form_submission' : 'form_submission';
 
@@ -131,7 +144,7 @@ final class Activities_Store {
 			$meta['popup_event'] = $popup_event;
 		}
 
-		self::record_interaction(
+		return self::record_interaction(
 			$type,
 			substr( $form_id, 0, 191 ),
 			$page_url,
@@ -154,7 +167,7 @@ final class Activities_Store {
 		require_once nexulesuite_PLUGIN_DIR . 'core/class-activity-notifier.php';
 
 		$mail_sent = null;
-		if ( Activity_Notifier::should_notify( $event_type, $meta ) ) {
+		if ( Activity_Notifier::should_notify( $event_type, $meta ) && Activity_Notifier::within_limits() ) {
 			$mail_sent = Activity_Notifier::send_for_event( $event_type, $target_key, $page_url, $meta );
 			$meta['mail_sent'] = $mail_sent ? 1 : 0;
 		}
@@ -173,20 +186,37 @@ final class Activities_Store {
 		return isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( (string) $_SERVER['REMOTE_ADDR'] ) ) : '';
 	}
 
+	/**
+	 * Known tab, or 'all'. "Consultations" held scrolling and leaving the page, which are interactions.
+	 *
+	 * @param string $tab Raw tab.
+	 * @return string
+	 */
+	public static function clean_tab( string $tab ): string {
+		if ( 'consultations' === $tab ) {
+			return 'interactions';
+		}
+
+		return in_array( $tab, array( 'all', 'forms', 'calls', 'interactions' ), true ) ? $tab : 'all';
+	}
+
 	/** Max rows for PDF / bulk export (UI list still defaults to 500). */
 	public const PDF_EXPORT_ROW_LIMIT = 100000;
 
 	/**
 	 * Fetches raw rows for reporting.
 	 *
-	 * @param string $tab       all|forms|calls|consultations|interactions.
+	 * @param string $tab       all|forms|calls|interactions.
 	 * @param string $date_from Y-m-d or empty.
 	 * @param string $date_to   Y-m-d or empty.
 	 * @param string $search    Free-text filter.
 	 * @param int    $limit     Max rows (UI default 500; pass {@see self::PDF_EXPORT_ROW_LIMIT} for full PDF exports).
+	 * @param bool   $form_details Whether the reader may see (and so search) what visitors typed.
+	 * @param int    $offset       Rows to skip.
+	 * @param int    $total        Set to the number of rows that match, whatever the limit. Counted only when passed.
 	 * @return array<int,array<string,mixed>>
 	 */
-	public static function fetch_report_rows( string $tab, string $date_from, string $date_to, string $search, int $limit = 500 ): array {
+	public static function fetch_report_rows( string $tab, string $date_from, string $date_to, string $search, int $limit = 500, bool $form_details = true, int $offset = 0, ?int &$total = null ): array {
 		global $wpdb;
 
 		$table = self::table();
@@ -196,9 +226,10 @@ final class Activities_Store {
 
 		if ( 'forms' === $tab ) {
 			$pieces[] = $wpdb->prepare(
-				'event_type IN (%s, %s)',
+				'event_type IN (%s, %s, %s)',
 				'form_submission',
-				'popup_form_submission'
+				'popup_form_submission',
+				'ai_lead'
 			);
 		} elseif ( 'calls' === $tab ) {
 			$pieces[] = $wpdb->prepare(
@@ -207,15 +238,11 @@ final class Activities_Store {
 				'click_mailto',
 				'trigger_notify'
 			);
-		} elseif ( 'consultations' === $tab ) {
-			$pieces[] = $wpdb->prepare(
-				'event_type IN (%s, %s)',
-				'scroll_depth',
-				'exit_intent'
-			);
 		} elseif ( 'interactions' === $tab ) {
 			$pieces[] = $wpdb->prepare(
-				'event_type IN (%s, %s, %s, %s)',
+				'event_type IN (%s, %s, %s, %s, %s, %s)',
+				'scroll_depth',
+				'exit_intent',
 				'popup_open',
 				'popup_close',
 				'footer_click',
@@ -235,18 +262,29 @@ final class Activities_Store {
 		$search = trim( $search );
 		if ( '' !== $search ) {
 			$like     = '%' . $wpdb->esc_like( $search ) . '%';
-			$pieces[] = '(target_key LIKE %s OR page_url LIKE %s OR meta LIKE %s OR event_type LIKE %s)';
-			$params[] = $like;
-			$params[] = $like;
-			$params[] = $like;
-			$params[] = $like;
+			// Meta is JSON: non-ASCII letters and slashes are stored escaped there.
+			$like_json = '%' . $wpdb->esc_like( substr( (string) wp_json_encode( $search ), 1, -1 ) ) . '%';
+			if ( $form_details ) {
+				$pieces[] = '(target_key LIKE %s OR page_url LIKE %s OR meta LIKE %s OR meta LIKE %s OR event_type LIKE %s)';
+			} else {
+				$pieces[] = "(page_url LIKE %s OR event_type LIKE %s OR (event_type NOT IN ('form_submission','popup_form_submission','ai_lead') AND (target_key LIKE %s OR meta LIKE %s OR meta LIKE %s)))";
+			}
+			$params = array_merge( $params, $form_details ? array( $like, $like, $like, $like_json, $like ) : array( $like, $like, $like, $like, $like_json ) );
+		}
+
+		$where_sql = implode( ' AND ', $pieces );
+		if ( null !== $total ) {
+			$count_sql = "SELECT COUNT(*) FROM {$table} WHERE " . $where_sql;
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.NotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter -- same WHERE as below; table from trusted prefix.
+			$total = (int) $wpdb->get_var( $params ? $wpdb->prepare( $count_sql, ...$params ) : $count_sql );
 		}
 
 		$sql = "SELECT id, event_type, target_key, page_url, meta, created_at FROM {$table} WHERE "
-			. implode( ' AND ', $pieces )
-			. ' ORDER BY created_at DESC LIMIT %d';
+			. $where_sql
+			. ' ORDER BY created_at DESC, id DESC LIMIT %d OFFSET %d';
 
 		$params[] = $limit;
+		$params[] = max( 0, $offset );
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.NotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter -- dynamic WHERE with placeholders; table from trusted prefix.
 		$rows = $wpdb->get_results( $wpdb->prepare( $sql, ...$params ), ARRAY_A );
@@ -258,13 +296,20 @@ final class Activities_Store {
 	 * Maps DB row to Activities UI row shape.
 	 *
 	 * @param array<string,mixed> $row DB row.
+	 * @param bool                $form_details Whether form answers may be shown.
 	 * @return array<string,mixed>
 	 */
-	public static function map_db_row_to_activity( array $row ): array {
+	public static function map_db_row_to_activity( array $row, bool $form_details = true ): array {
 		$meta = array();
 		if ( ! empty( $row['meta'] ) ) {
 			$decoded = json_decode( (string) $row['meta'], true );
 			$meta    = is_array( $decoded ) ? $decoded : array();
+		}
+		if ( ! $form_details ) {
+			unset( $meta['summary'] );
+		}
+		if ( isset( $meta['href'] ) && is_string( $meta['href'] ) ) {
+			$meta['href'] = self::redact_url( $meta['href'] );
 		}
 
 		$etype = (string) ( $row['event_type'] ?? '' );
@@ -320,6 +365,22 @@ final class Activities_Store {
 					: __( 'Popup form submitted', 'nexus-lead-suite' );
 				break;
 
+			case 'ai_lead':
+				$category      = __( 'Forms', 'nexus-lead-suite' );
+				$category_slug = 'forms';
+				$action        = __( 'Chat lead', 'nexus-lead-suite' );
+				$mail_sent     = self::meta_mail_sent_value( $meta );
+				if ( $form_details ) {
+					$lead_parts = array();
+					foreach ( array( 'name', 'email', 'phone', 'message' ) as $lead_key ) {
+						if ( ! empty( $meta[ $lead_key ] ) && is_scalar( $meta[ $lead_key ] ) ) {
+							$lead_parts[] = sanitize_text_field( (string) $meta[ $lead_key ] );
+						}
+					}
+					$context = self::truncate_ctx( implode( ' · ', $lead_parts ) );
+				}
+				break;
+
 			case 'trigger_notify':
 				$category      = __( 'Calls', 'nexus-lead-suite' );
 				$category_slug = 'calls';
@@ -349,8 +410,8 @@ final class Activities_Store {
 				break;
 
 			case 'scroll_depth':
-				$category      = __( 'Consultations', 'nexus-lead-suite' );
-				$category_slug = 'consultations';
+				$category      = __( 'Interactions', 'nexus-lead-suite' );
+				$category_slug = 'interactions';
 				$pct           = isset( $meta['percent'] ) ? (int) $meta['percent'] : 0;
 				$action        = __( 'Scroll depth', 'nexus-lead-suite' );
 				/* translators: %d: scroll percent */
@@ -358,8 +419,8 @@ final class Activities_Store {
 				break;
 
 			case 'exit_intent':
-				$category      = __( 'Consultations', 'nexus-lead-suite' );
-				$category_slug = 'consultations';
+				$category      = __( 'Interactions', 'nexus-lead-suite' );
+				$category_slug = 'interactions';
 				$action        = __( 'Exit intent', 'nexus-lead-suite' );
 				$context       = __( 'Cursor left toward browser chrome (once per session)', 'nexus-lead-suite' );
 				break;
@@ -410,7 +471,7 @@ final class Activities_Store {
 
 		$mail_applies = in_array(
 			$etype,
-			array( 'form_submission', 'popup_form_submission', 'trigger_notify' ),
+			array( 'form_submission', 'popup_form_submission' ),
 			true
 		) || (
 			in_array(
@@ -421,6 +482,8 @@ final class Activities_Store {
 					'footer_click',
 					'click_link',
 					'popup_open',
+					'trigger_notify',
+					'ai_lead',
 				),
 				true
 			)
@@ -433,17 +496,14 @@ final class Activities_Store {
 			$mail_status = self::mail_status_for_activity( $mail_sent );
 		}
 
-		$ts = strtotime( (string) ( $row['created_at'] ?? '' ) );
-		if ( false === $ts ) {
-			$ts = 0;
-		}
-
-		$date_display = $ts > 0 ? wp_date( 'M j, Y g:i A', $ts ) : '';
+		// created_at is already in the site's time zone.
+		$when         = date_create_immutable( (string) ( $row['created_at'] ?? '' ), wp_timezone() );
+		$date_display = $when && ! empty( $row['created_at'] ) && $when->getTimestamp() > 0 ? wp_date( 'M j, Y g:i A', $when->getTimestamp() ) : '';
 
 		$out = array(
 			'id'          => 'nx-' . (string) (int) ( $row['id'] ?? 0 ),
 			'actionName'  => $action,
-			'pageUrl'     => esc_url_raw( (string) ( $row['page_url'] ?? '' ) ),
+			'pageUrl'     => esc_url_raw( self::redact_url( (string) ( $row['page_url'] ?? '' ) ) ),
 			'category'    => $category,
 			'categoryKey' => $category_slug,
 			'context'     => $context,
@@ -942,8 +1002,8 @@ final class Activities_Store {
 		if ( '' === $text ) {
 			return '—';
 		}
-		if ( strlen( $text ) > 140 ) {
-			return substr( $text, 0, 137 ) . '…';
+		if ( mb_strlen( $text ) > 140 ) {
+			return mb_substr( $text, 0, 137 ) . '…';
 		}
 
 		return $text;

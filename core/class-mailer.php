@@ -419,6 +419,16 @@ final class Mailer {
 		$mailer      = (string) ( $settings['mailer'] ?? 'other' );
 		$is_oauth    = self::is_oauth_mailer( $mailer );
 
+		// "Force From Name" off: a name set by the theme or another plugin stays.
+		// "WordPress" is core's placeholder, not somebody's choice.
+		$from_name = trim( (string) ( $settings['from_name'] ?? '' ) );
+		$caller    = trim( (string) $phpmailer->FromName );
+		if ( empty( $settings['force_from_name'] ) && '' !== $caller && 'WordPress' !== $caller ) {
+			$from_name = $caller;
+		} elseif ( '' === $from_name ) {
+			$from_name = wp_specialchars_decode( (string) get_bloginfo( 'name' ), ENT_QUOTES );
+		}
+
 		// OAuth mailers must be connected before we hijack delivery — otherwise fall
 		// back to WordPress default so mail is not silently dropped.
 		if ( $is_oauth && empty( $settings['oauth_connected'] ) ) {
@@ -455,8 +465,7 @@ final class Mailer {
 				$phpmailer->setOAuth( $provider );
 				// Gmail/Outlook reject mismatched From; pin to the authorized account.
 				if ( '' !== $oauth_email && is_email( $oauth_email ) ) {
-					$from_name = isset( $settings['from_name'] ) ? trim( (string) $settings['from_name'] ) : '';
-					$phpmailer->setFrom( $oauth_email, $from_name !== '' ? $from_name : get_bloginfo( 'name' ), false );
+					$phpmailer->setFrom( $oauth_email, $from_name, false );
 				}
 			} else {
 				$phpmailer->SMTPAuth = ! empty( $settings['username'] ) && ! empty( $settings['password'] );
@@ -470,10 +479,9 @@ final class Mailer {
 
 			if ( ! $is_oauth ) {
 				$from_email = self::resolve_from_email( $settings );
-				$from_name  = isset( $settings['from_name'] ) ? trim( (string) $settings['from_name'] ) : '';
 
 				if ( '' !== $from_email && is_email( $from_email ) ) {
-					$phpmailer->setFrom( $from_email, $from_name !== '' ? $from_name : get_bloginfo( 'name' ), false );
+					$phpmailer->setFrom( $from_email, $from_name, false );
 				}
 			}
 		} catch ( \Throwable $e ) {

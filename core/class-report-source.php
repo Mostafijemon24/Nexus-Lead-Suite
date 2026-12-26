@@ -74,13 +74,15 @@ final class Report_Source {
 
 		$report = array(
 			'meta'     => array(
-				'siteTitle'     => (string) get_bloginfo( 'name' ),
+				'siteTitle'     => wp_specialchars_decode( (string) get_bloginfo( 'name' ), ENT_QUOTES ),
 				'generatedAt'   => wp_date( 'M j, Y g:i A' ),
 				'from'          => $from,
 				'to'            => $to,
 				'search'        => $search,
 				'sections'      => $sections,
 				'retentionDays' => 0,
+				// How many match in all; the lists below stop at the row limit.
+				'totals'        => array(),
 			),
 			'summary'  => null,
 			'forms'    => null,
@@ -90,17 +92,30 @@ final class Report_Source {
 
 		if ( in_array( 'forms', $sections, true ) ) {
 			require_once nexulesuite_PLUGIN_DIR . 'core/class-form-submissions-store.php';
-			$report['forms'] = Form_Submissions_Store::list_submissions( $from, $to, $search, $limit );
+			$total           = 0;
+			$report['forms'] = array_map(
+				static function ( array $row ): array {
+					// Names stay in the fields; download addresses are for administrators.
+					unset( $row['files'] );
+					return $row;
+				},
+				Form_Submissions_Store::list_submissions( $from, $to, $search, $limit, 0, $total )
+			);
+			$report['meta']['totals']['forms'] = $total;
 			// Field-level detail only survives the purge window; the report says so.
 			$report['meta']['retentionDays'] = Form_Submissions_Store::retention_days();
 		}
 
 		if ( in_array( 'chats', $sections, true ) ) {
-			$report['chats'] = self::fetch_chats( $from, $to, $search, $limit );
+			$total           = 0;
+			$report['chats'] = self::fetch_chats( $from, $to, $search, $limit, $total );
+			$report['meta']['totals']['chats'] = $total;
 		}
 
 		if ( in_array( 'activities', $sections, true ) ) {
-			$report['activities'] = self::fetch_activities( $tab, $from, $to, $search, $limit );
+			$total                = 0;
+			$report['activities'] = self::fetch_activities( $tab, $from, $to, $search, $limit, (bool) ( $args['form_details'] ?? in_array( 'forms', $sections, true ) ), $total );
+			$report['meta']['totals']['activities'] = $total;
 		}
 
 		if ( in_array( 'summary', $sections, true ) ) {
@@ -117,12 +132,13 @@ final class Report_Source {
 	 * @param string $to     `Y-m-d` or ''.
 	 * @param string $search Free text.
 	 * @param int    $limit  Conversation cap.
+	 * @param int    $total  Set to the number that match.
 	 * @return array<int, array<string,mixed>>
 	 */
-	private static function fetch_chats( string $from, string $to, string $search, int $limit ): array {
+	private static function fetch_chats( string $from, string $to, string $search, int $limit, int &$total ): array {
 		require_once nexulesuite_PLUGIN_DIR . 'core/class-chat-store.php';
 
-		$conversations = Chat_Store::list_conversations( $from, $to, $search, min( 500, $limit ) );
+		$conversations = Chat_Store::list_conversations( $from, $to, $search, min( 500, $limit ), $total );
 		foreach ( $conversations as &$conversation ) {
 			$conversation['transcript'] = Chat_Store::get_transcript( (string) $conversation['sessionId'] );
 		}
@@ -139,14 +155,16 @@ final class Report_Source {
 	 * @param string $to     `Y-m-d` or ''.
 	 * @param string $search Free text.
 	 * @param int    $limit  Row cap.
+	 * @param bool   $form_details Whether form answers may be shown.
+	 * @param int    $total  Set to the number that match.
 	 * @return array<int, array<string,mixed>>
 	 */
-	private static function fetch_activities( string $tab, string $from, string $to, string $search, int $limit ): array {
+	private static function fetch_activities( string $tab, string $from, string $to, string $search, int $limit, bool $form_details, int &$total ): array {
 		require_once nexulesuite_PLUGIN_DIR . 'core/class-activities-store.php';
 
 		$rows = array();
-		foreach ( Activities_Store::fetch_report_rows( $tab, $from, $to, $search, $limit ) as $row ) {
-			$rows[] = Activities_Store::map_db_row_to_activity( $row );
+		foreach ( Activities_Store::fetch_report_rows( $tab, $from, $to, $search, $limit, $form_details, 0, $total ) as $row ) {
+			$rows[] = Activities_Store::map_db_row_to_activity( $row, $form_details );
 		}
 
 		return $rows;
@@ -169,7 +187,7 @@ final class Report_Source {
 
 		if ( in_array( 'chats', $sections, true ) ) {
 			require_once nexulesuite_PLUGIN_DIR . 'core/class-chat-store.php';
-			$stats = Chat_Store::stats();
+			$stats = Chat_Store::stats( $from, $to );
 
 			$summary['conversations'] = (int) ( $stats['conversations'] ?? 0 );
 			$summary['messages']      = (int) ( $stats['messages'] ?? 0 );

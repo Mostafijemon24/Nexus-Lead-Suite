@@ -61,6 +61,32 @@ final class Admin_App {
 	}
 
 	/**
+	 * Browser tab title of each screen, the same as WordPress prints.
+	 *
+	 * @return array<string, string>
+	 */
+	private function get_page_titles(): array {
+		$labels = array(
+			'activities'       => __( 'Analytics', 'nexus-lead-suite' ),
+			'form-builder'     => __( 'Forms', 'nexus-lead-suite' ),
+			'form-templates'   => __( 'Templates', 'nexus-lead-suite' ),
+			'form-submissions' => __( 'Submissions', 'nexus-lead-suite' ),
+			'popups'           => __( 'Popups', 'nexus-lead-suite' ),
+			'menu-items'       => __( 'Smart Buttons', 'nexus-lead-suite' ),
+			'emails'           => __( 'Email', 'nexus-lead-suite' ),
+			'accessibility'    => __( 'Acc & Lang', 'nexus-lead-suite' ),
+			'settings'         => __( 'Settings', 'nexus-lead-suite' ),
+		);
+
+		return array_map(
+			static function ( string $label ): string {
+				return $label . ' — ' . __( 'Nexus Lead Suite', 'nexus-lead-suite' );
+			},
+			$labels
+		);
+	}
+
+	/**
 	 * Registers top-level menu and all submenu pages.
 	 *
 	 * @return void
@@ -551,6 +577,7 @@ final class Admin_App {
 				'formsPayload'      => $this->get_forms_payload_for_boot(),
 				'initialRoute'      => $initial_route,
 				'adminPages'        => $admin_pages,
+				'adminTitles'       => $this->get_page_titles(),
 				'globalFont'        => $global_font,
 				'globalFontWeights' => $global_weights,
 				'globalAppearance'  => array(

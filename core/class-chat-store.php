@@ -99,26 +99,30 @@ final class Chat_Store {
 	/**
 	 * Aggregate report stats for the dashboard.
 	 *
-	 * @return array<string,int>
+	 * @param string $from Optional Y-m-d lower bound. "today" and "last7" ignore the range.
+	 * @param string $to   Optional Y-m-d upper bound.
+	 * @return array<string,mixed>
 	 */
-	public static function stats(): array {
+	public static function stats( string $from = '', string $to = '' ): array {
 		global $wpdb;
 
 		$table = self::table();
+		$since = preg_match( '/^\d{4}-\d{2}-\d{2}$/', $from ) ? $from . ' 00:00:00' : '1000-01-01 00:00:00';
+		$until = preg_match( '/^\d{4}-\d{2}-\d{2}$/', $to ) ? $to . ' 23:59:59' : '9999-12-31 23:59:59';
 
 		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-		$total_messages      = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i', $table ) );
-		$total_conversations = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(DISTINCT session_id) FROM %i', $table ) );
+		$total_messages      = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE created_at BETWEEN %s AND %s', $table, $since, $until ) );
+		$total_conversations = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(DISTINCT session_id) FROM %i WHERE created_at BETWEEN %s AND %s', $table, $since, $until ) );
 		$today               = (int) $wpdb->get_var(
 			$wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE created_at >= %s', $table, gmdate( 'Y-m-d 00:00:00', (int) current_time( 'timestamp' ) ) )
 		);
 		$last7               = (int) $wpdb->get_var(
 			$wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE created_at >= %s', $table, gmdate( 'Y-m-d 00:00:00', (int) current_time( 'timestamp' ) - 6 * DAY_IN_SECONDS ) )
 		);
-		$with_images         = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE has_image = 1', $table ) );
+		$with_images         = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE has_image = 1 AND created_at BETWEEN %s AND %s', $table, $since, $until ) );
 
-		$intent_rows = $wpdb->get_results( $wpdb->prepare( "SELECT intent, COUNT(*) AS c FROM %i WHERE intent <> '' GROUP BY intent ORDER BY c DESC LIMIT 8", $table ), ARRAY_A );
-		$sent_rows   = $wpdb->get_results( $wpdb->prepare( "SELECT sentiment, COUNT(*) AS c FROM %i WHERE sentiment <> '' GROUP BY sentiment", $table ), ARRAY_A );
+		$intent_rows = $wpdb->get_results( $wpdb->prepare( "SELECT intent, COUNT(*) AS c FROM %i WHERE intent <> '' AND created_at BETWEEN %s AND %s GROUP BY intent ORDER BY c DESC LIMIT 8", $table, $since, $until ), ARRAY_A );
+		$sent_rows   = $wpdb->get_results( $wpdb->prepare( "SELECT sentiment, COUNT(*) AS c FROM %i WHERE sentiment <> '' AND created_at BETWEEN %s AND %s GROUP BY sentiment", $table, $since, $until ), ARRAY_A );
 		// phpcs:enable
 
 		$intents = array();
@@ -148,9 +152,10 @@ final class Chat_Store {
 	 * @param string $to     Optional YYYY-MM-DD upper bound (inclusive).
 	 * @param string $search Optional substring match on question/answer.
 	 * @param int    $limit  Max conversations returned.
+	 * @param int    $total  Set to the number of conversations that match. Counted only when passed.
 	 * @return array<int,array<string,mixed>>
 	 */
-	public static function list_conversations( string $from = '', string $to = '', string $search = '', int $limit = 200 ): array {
+	public static function list_conversations( string $from = '', string $to = '', string $search = '', int $limit = 200, ?int &$total = null ): array {
 		global $wpdb;
 
 		$table  = self::table();
@@ -177,6 +182,10 @@ final class Chat_Store {
 
 		// Placeholder order across the query: %i (FROM), then the WHERE values, then %d (LIMIT).
 		array_unshift( $params, $table );
+		if ( null !== $total ) {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- $where_sql is assembled from literal fragments above; every value, and the table name, is bound through prepare().
+			$total = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(DISTINCT session_id) FROM %i WHERE {$where_sql}", $params ) );
+		}
 		$params[] = $limit;
 
 		// Group by session for the list; pull first question + counts + timespan.

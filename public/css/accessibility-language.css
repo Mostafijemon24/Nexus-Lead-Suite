@@ -39,16 +39,16 @@ html.translated-rtl font {
 }
 
 .nexulesuite_a11y-root {
-  --nls-a11y-accent: #0f766e;
+  --nls-a11y-accent: #3b3fd8;
   --nls-a11y-btn-bg: var(--nls-a11y-accent);
   --nls-a11y-btn-text: #ffffff;
   --nls-lang-btn-bg: var(--nls-a11y-accent);
   --nls-lang-btn-text: #ffffff;
   --nls-a11y-bg: #ffffff;
-  --nls-a11y-text: #0f172a;
-  --nls-a11y-muted: #64748b;
-  --nls-a11y-border: #e2e8f0;
-  --nls-a11y-soft: #f0fdfa;
+  --nls-a11y-text: #151a2d;
+  --nls-a11y-muted: #5b6778;
+  --nls-a11y-border: #e1e5ef;
+  --nls-a11y-soft: #eef0fe;
   font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
   z-index: 2147483000;
   display: block !important;
@@ -59,9 +59,9 @@ html.translated-rtl font {
   width: auto !important;
   overflow: visible !important;
   /* One elevation and one focus ring for every dock button, whatever colour it is set to. */
-  --nls-a11y-elev: 0 1px 2px rgba(15, 23, 42, 0.16), 0 6px 16px rgba(15, 23, 42, 0.16);
-  --nls-a11y-elev-hover: 0 2px 4px rgba(15, 23, 42, 0.18), 0 10px 24px rgba(15, 23, 42, 0.2);
-  --nls-a11y-ring: 0 0 0 2px #ffffff, 0 0 0 5px #0f172a;
+  --nls-a11y-elev: 0 1px 2px rgba(21, 26, 45, 0.16), 0 6px 16px rgba(21, 26, 45, 0.16);
+  --nls-a11y-elev-hover: 0 2px 4px rgba(21, 26, 45, 0.18), 0 10px 24px rgba(21, 26, 45, 0.2);
+  --nls-a11y-ring: 0 0 0 2px #ffffff, 0 0 0 5px #151a2d;
 }
 
 /*
@@ -262,7 +262,7 @@ html.translated-rtl font {
 
 .nexulesuite_a11y-chat-btn,
 .nexulesuite_a11y-dock .nexulesuite_chat-trigger {
-  background: var(--nls-chat-btn-bg, #2563eb) !important;
+  background: var(--nls-chat-btn-bg, #3b3fd8) !important;
   color: var(--nls-chat-btn-text, #ffffff) !important;
   box-shadow: var(--nls-a11y-elev) !important;
 }
@@ -292,7 +292,7 @@ html.translated-rtl font {
 }
 
 .nexulesuite_a11y-custom-btn {
-  background: var(--nls-custom-btn-bg, #2563eb);
+  background: var(--nls-custom-btn-bg, #3b3fd8);
   color: var(--nls-custom-btn-text, #ffffff);
   box-shadow: var(--nls-a11y-elev);
   text-decoration: none !important;
@@ -436,7 +436,7 @@ html.translated-rtl font {
     z-index: 5;
     padding: 5px 10px;
     border-radius: 999px;
-    background: #0f172a;
+    background: #151a2d;
     color: #fff;
     font-size: 12px;
     font-weight: 400;
@@ -446,7 +446,7 @@ html.translated-rtl font {
     pointer-events: none;
     opacity: 0;
     visibility: hidden;
-    box-shadow: 0 8px 20px rgba(15, 23, 42, 0.22);
+    box-shadow: 0 8px 20px rgba(21, 26, 45, 0.22);
     transition: opacity 0.18s ease, transform 0.18s ease, visibility 0.18s ease;
   }
 
@@ -639,7 +639,7 @@ html.nexulesuite_a11y-hosts-chat[data-nls-a11y-pos="center"] .nexulesuite_chat-w
   border-radius: 14px;
   background: rgba(255, 255, 255, 0.98);
   border: 1px solid var(--nls-a11y-border);
-  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.18);
+  box-shadow: 0 12px 28px rgba(21, 26, 45, 0.18);
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
@@ -692,7 +692,7 @@ html.nexulesuite_a11y-hosts-chat[data-nls-a11y-pos="center"] .nexulesuite_chat-w
 }
 
 .nexulesuite_a11y-lang-flyout .nexulesuite_lang-chip:hover {
-  background: #f1f5f9;
+  background: #f1f3f9;
 }
 
 .nexulesuite_a11y-lang-flyout .nexulesuite_lang-chip.is-on {
@@ -741,7 +741,7 @@ html.nexulesuite_a11y-hosts-chat[data-nls-a11y-pos="center"] .nexulesuite_chat-w
   color: var(--nls-a11y-text);
   border: 1px solid var(--nls-a11y-border);
   border-radius: var(--nls-a11y-panel-radius);
-  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.22);
+  box-shadow: 0 24px 60px rgba(21, 26, 45, 0.22);
   padding: var(--nls-a11y-panel-pad);
   display: none;
 }
@@ -810,7 +810,7 @@ html.nexulesuite_a11y-hosts-chat[data-nls-a11y-pos="center"] .nexulesuite_chat-w
 
 .nexulesuite_a11y-close {
   border: none;
-  background: #f1f5f9;
+  background: #f1f3f9;
   width: 36px;
   height: 36px;
   padding: 0;
@@ -823,7 +823,7 @@ html.nexulesuite_a11y-hosts-chat[data-nls-a11y-pos="center"] .nexulesuite_chat-w
 }
 
 .nexulesuite_a11y-close:hover {
-  background: #e2e8f0;
+  background: #e1e5ef;
 }
 
 .nexulesuite_a11y-close:focus-visible,
@@ -972,7 +972,7 @@ html.nexulesuite_a11y-hosts-chat[data-nls-a11y-pos="center"] .nexulesuite_chat-w
 }
 
 .nexulesuite_a11y-reset:hover {
-  background: #f1f5f9;
+  background: #f1f3f9;
 }
 
 .nexulesuite_a11y-lang {
@@ -1016,7 +1016,7 @@ html.nexulesuite_a11y-hosts-chat[data-nls-a11y-pos="center"] .nexulesuite_chat-w
   border-radius: 3px;
   display: block;
   margin: 0 auto 4px;
-  box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.08);
+  box-shadow: 0 0 0 1px rgba(21, 26, 45, 0.08);
 }
 
 .nexulesuite_a11y-flag span {
@@ -1056,7 +1056,7 @@ html.nexulesuite_a11y-hosts-chat[data-nls-a11y-pos="center"] .nexulesuite_chat-w
 }
 
 .nexulesuite_lang-chip {
-  border: 1px solid var(--nls-a11y-border, #e2e8f0);
+  border: 1px solid var(--nls-a11y-border, #e1e5ef);
   background: #fff;
   border-radius: 999px;
   padding: 6px 10px;
@@ -1064,10 +1064,10 @@ html.nexulesuite_a11y-hosts-chat[data-nls-a11y-pos="center"] .nexulesuite_chat-w
   align-items: center;
   gap: 6px;
   cursor: pointer;
-  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.12);
+  box-shadow: 0 8px 20px rgba(21, 26, 45, 0.12);
   font-size: 12px;
   font-weight: 650;
-  color: #0f172a;
+  color: #151a2d;
 }
 
 .nexulesuite_lang-chip img {
@@ -1078,7 +1078,7 @@ html.nexulesuite_a11y-hosts-chat[data-nls-a11y-pos="center"] .nexulesuite_chat-w
 }
 
 .nexulesuite_lang-chip.is-on {
-  outline: 2px solid #0f766e;
+  outline: 2px solid #3b3fd8;
 }
 
 /* Applied states on html */
@@ -1098,6 +1098,15 @@ html.nexulesuite_a11y-text-xxl {
    makes position:fixed use that element as containing block and shifts the FAB. */
 html.nexulesuite_a11y-high-contrast body {
   filter: contrast(1.35) saturate(1.15);
+}
+
+/* Without a background of its own, <html> shows the body's unfiltered one behind inverted text. */
+html.nexulesuite_a11y-invert {
+  background: #000 !important;
+}
+
+html.nexulesuite_a11y-dark {
+  background: #141414 !important;
 }
 
 html.nexulesuite_a11y-invert body {
@@ -1144,7 +1153,7 @@ html.nexulesuite_a11y-links a {
   text-decoration-thickness: 2px !important;
   text-underline-offset: 3px !important;
   background: #fef08a !important;
-  color: #0f172a !important;
+  color: #151a2d !important;
   box-shadow: 0 0 0 2px #fef08a;
 }
 
@@ -1177,7 +1186,7 @@ html.nexulesuite_a11y-spacing body a {
 
 html.nexulesuite_a11y-focus *:focus,
 html.nexulesuite_a11y-focus *:focus-visible {
-  outline: 3px solid #f59e0b !important;
+  outline: 3px solid #c26a00 !important;
   outline-offset: 3px !important;
 }
 
@@ -1199,7 +1208,7 @@ html.nexulesuite_a11y-focus *:focus-visible {
   position: absolute;
   left: 0;
   right: 0;
-  background: rgba(15, 23, 42, 0.55);
+  background: rgba(21, 26, 45, 0.55);
 }
 
 .nexulesuite_a11y-mask__band {
@@ -1211,3 +1220,131 @@ html.nexulesuite_a11y-focus *:focus-visible {
   background: transparent;
 }
 
+/* =============================================================
+   UI Kit layer: dock buttons, option panel and language menu
+   ============================================================= */
+.nexulesuite_a11y-root {
+  --nls-a11y-elev: 0 8px 24px rgba(21, 26, 45, 0.12), 0 2px 6px rgba(21, 26, 45, 0.06);
+  --nls-a11y-elev-hover: 0 12px 28px rgba(21, 26, 45, 0.18), 0 2px 6px rgba(21, 26, 45, 0.08);
+  font-family: Inter, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+}
+.nexulesuite_a11y-panel {
+  --nls-a11y-panel-pad: 20px;
+  --nls-a11y-panel-gap: 8px;
+  --nls-a11y-panel-radius: 12px;
+  --nls-a11y-title: 16px;
+  --nls-a11y-label: 14px;
+  --nls-a11y-btn-fs: 14px;
+  --nls-a11y-card-min-h: 56px;
+  box-shadow: 0 8px 24px rgba(21, 26, 45, 0.12), 0 2px 6px rgba(21, 26, 45, 0.06);
+}
+.nexulesuite_a11y-head h2,
+.nexulesuite_a11y-lang h3 {
+  font-weight: 600;
+}
+.nexulesuite_a11y-close {
+  width: 44px;
+  height: 44px;
+  background: transparent;
+}
+.nexulesuite_a11y-close:hover {
+  background: #f1f3f9;
+}
+.nexulesuite_a11y-card {
+  border-color: #8590a3;
+  border-radius: 8px;
+}
+.nexulesuite_a11y-card__label {
+  font-weight: 500;
+}
+.nexulesuite_a11y-row button {
+  min-height: 44px;
+  border-color: #8590a3;
+  border-radius: 8px;
+}
+.nexulesuite_a11y-card.is-on,
+.nexulesuite_a11y-row button.is-on {
+  border-color: var(--nls-a11y-accent);
+  background: var(--nls-a11y-soft);
+}
+.nexulesuite_a11y-hint {
+  font-size: 12px;
+}
+.nexulesuite_a11y-reset {
+  min-height: 44px;
+  border-color: #c9d0df;
+  border-radius: 8px;
+  font-size: 14px;
+}
+.nexulesuite_a11y-flag {
+  min-height: 44px;
+  border-color: #8590a3;
+  border-radius: 8px;
+}
+.nexulesuite_a11y-flag span {
+  font-size: 12px;
+}
+.nexulesuite_a11y-lang-flyout {
+  border-radius: 12px;
+  background: #ffffff;
+  box-shadow: 0 8px 24px rgba(21, 26, 45, 0.12), 0 2px 6px rgba(21, 26, 45, 0.06);
+}
+.nexulesuite_a11y-lang-flyout .nexulesuite_lang-chip {
+  min-height: 44px;
+  font-size: 14px;
+}
+.nexulesuite_a11y-dock .nexulesuite_chat-online-dot {
+  animation: none !important;
+}
+
+/* An open popup is the only thing to act on: the dock used to cover its close button on phones. */
+html:has(.nexulesuite_popup-overlay.nexulesuite_popup--open) .nexulesuite_a11y-dock {
+  display: none !important;
+}
+.nexulesuite_a11y-head {
+  margin: -8px -8px 12px 0;
+}
+
+/* Cards that hold their own buttons. */
+.nexulesuite_a11y-card--group {
+  cursor: default;
+}
+.nexulesuite_a11y-card__main {
+  display: block;
+  width: 100%;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  box-shadow: none;
+  color: inherit;
+  font: inherit;
+  line-height: inherit;
+  letter-spacing: normal;
+  text-align: left;
+  text-transform: none;
+  cursor: pointer;
+}
+.nexulesuite_a11y-card__main:hover,
+.nexulesuite_a11y-card__main:focus,
+.nexulesuite_a11y-card__main:active {
+  background: transparent;
+  color: inherit;
+}
+.nexulesuite_a11y-card__main:focus-visible {
+  outline: 2px solid var(--nls-a11y-accent);
+  outline-offset: 4px;
+}
+.nexulesuite_a11y-panel:focus {
+  outline: none;
+}
+
+@media (max-width: 782px) {
+  .nexulesuite_a11y-dock.is-aside {
+    visibility: hidden !important;
+    opacity: 0 !important;
+    pointer-events: none !important;
+  }
+}

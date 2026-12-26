@@ -1,7 +1,7 @@
 /*
  * Nexus Lead Suite admin stylesheet entry.
  * Order matters: tokens → Tailwind layers → scoped base → components →
- * legacy page CSS → overrides.
+ * legacy page CSS → overrides → UI Kit.
  */
 @import "./styles/tokens.css";
 @import "./styles/tailwind.css";
@@ -19,3 +19,4 @@
 @import "./styles/legacy-pages.css";
 @import "./styles/overrides.css";
 @import "./styles/unified-controls.css";
+@import "./styles/ui-kit.css";

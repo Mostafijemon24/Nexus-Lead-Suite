@@ -69,14 +69,14 @@ final class Accessibility_Language {
 			'languageEnabled'         => false,
 			'liveChatInDock'          => true,
 			'liveChatButtonImage'     => '',
-			'liveChatButtonBg'        => '#2563eb',
+			'liveChatButtonBg'        => '#3b3fd8',
 			'liveChatButtonText'      => '#ffffff',
 			'liveChatButtonIconSize'  => 22,
 			'customButtonEnabled'     => false,
 			'customButtonUrl'         => '',
 			'customButtonLabel'       => 'Custom',
 			'customButtonIcon'        => 'link',
-			'customButtonBg'          => '#2563eb',
+			'customButtonBg'          => '#3b3fd8',
 			'customButtonText'        => '#ffffff',
 			'customButtonOpenNewTab'  => true,
 			'dockButtonOrder'         => array( 'custom', 'chat', 'language', 'accessibility' ),
@@ -99,9 +99,9 @@ final class Accessibility_Language {
 			'buttonSize'              => 52,
 			'buttonIconSize'          => 26,
 			'buttonGap'               => 10,
-			'accessibilityButtonBg'   => '#0f766e',
+			'accessibilityButtonBg'   => '#3b3fd8',
 			'accessibilityButtonText' => '#ffffff',
-			'languageButtonBg'        => '#0f766e',
+			'languageButtonBg'        => '#3b3fd8',
 			'languageButtonText'      => '#ffffff',
 			'defaultLanguage'         => 'en',
 			'languages'               => array( 'en', 'bn', 'hi', 'ar', 'es', 'fr', 'de', 'zh-CN', 'ja', 'ko' ),
@@ -151,7 +151,7 @@ final class Accessibility_Language {
 		if ( ! is_array( $raw ) ) {
 			$raw = array();
 		}
-		return self::sanitize( $raw );
+		return self::sanitize( array() === $raw ? self::defaults() : $raw );
 	}
 
 	/**
@@ -516,7 +516,8 @@ final class Accessibility_Language {
 		$livechat_on   = ! empty( $general['enableLivechat'] );
 		/* Live chat FAB always lives in Acc & Lang dock (legacy corner bubble removed). */
 		$livechat_dock = $livechat_on;
-		if ( empty( $settings['accessibilityEnabled'] ) && empty( $settings['languageEnabled'] ) && ! $livechat_dock ) {
+		$custom_dock = ! empty( $settings['customButtonEnabled'] ) && '' !== (string) $settings['customButtonUrl'];
+		if ( empty( $settings['accessibilityEnabled'] ) && empty( $settings['languageEnabled'] ) && ! $livechat_dock && ! $custom_dock ) {
 			return;
 		}
 
@@ -599,8 +600,8 @@ final class Accessibility_Language {
 				'defaultLanguage'         => (string) $settings['defaultLanguage'],
 				'languages'               => $langs,
 				'icons'                   => array(
-					'accessibility' => nexulesuite_PLUGIN_URL . 'public/images/accessibility-icon.png',
-					'translate'     => nexulesuite_PLUGIN_URL . 'public/images/translate-icon.png',
+					'accessibility' => nexulesuite_PLUGIN_URL . 'public/images/accessibility-icon.svg',
+					'translate'     => nexulesuite_PLUGIN_URL . 'public/images/translate-icon.svg',
 				),
 				'i18n'                    => array(
 					'accessibility'   => __( 'Accessibility', 'nexus-lead-suite' ),
@@ -664,7 +665,8 @@ final class Accessibility_Language {
 			$general = array();
 		}
 		$livechat_dock = ! empty( $general['enableLivechat'] );
-		if ( empty( $settings['accessibilityEnabled'] ) && empty( $settings['languageEnabled'] ) && ! $livechat_dock ) {
+		$custom_dock = ! empty( $settings['customButtonEnabled'] ) && '' !== (string) $settings['customButtonUrl'];
+		if ( empty( $settings['accessibilityEnabled'] ) && empty( $settings['languageEnabled'] ) && ! $livechat_dock && ! $custom_dock ) {
 			return;
 		}
 

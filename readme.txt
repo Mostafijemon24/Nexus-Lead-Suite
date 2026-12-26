@@ -2,9 +2,9 @@
 Contributors: mostafijemon
 Tags: leads, analytics, forms, crm, marketing
 Requires at least: 6.2
-Tested up to: 7.1
+Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.3.00
+Stable tag: 1.3.04
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -157,20 +157,48 @@ By default, uninstalling leaves the database tables and options in place so acci
 
 To remove everything on uninstall:
 
-1. While the plugin is still active, run: `wp option update nexulesuite_erase_on_uninstall 1` (or set the same option to `1` in the database), **or**
+1. While the plugin is still active, turn on the erase switch in Settings -> Export Settings (or run `wp option update nexulesuite_erase_on_uninstall 1`), **or**
 2. Add to `wp-config.php` before deleting the plugin: `define( 'nexulesuite_UNINSTALL_DELETE_DATA', true );`
 
-Then delete the plugin from the Plugins screen. On multisite, if any site has the option set to `1`, all sites in the network are cleaned when the plugin is removed network-wide.
+Then delete the plugin from the Plugins screen. On multisite, the choice of the main site covers every site; any other site decides for itself.
 
 == Data removal ==
 
-The optional uninstall cleanup removes custom tables (`wp_nexulesuite_interactions`, `wp_nexulesuite_submissions`), plugin options (forms, settings, SMTP, migrations, etc.), and transients whose names start with `nexulesuite_`. Uploaded media files are not deleted automatically.
+The optional uninstall cleanup removes the plugin's custom database tables, its options (forms, settings, SMTP, migrations, etc.), transients whose names start with `nexulesuite_`, and files that visitors sent through forms. Files in the media library are not deleted.
 
 == Screenshots ==
 
 1. Dashboard (coming soon)
 
 == Changelog ==
+
+= 1.3.04 =
+* Two tabs: saving settings, forms, popups, buttons or email templates that were changed somewhere else in the meantime now asks first instead of overwriting them.
+* Reports: lists say how many entries there are in all, older activities can be loaded, and text a PDF cannot print is marked instead of missing. Scrolling and leaving the page now count as interactions; the empty Consultations tab is gone.
+* Form builder: content, value, range, currency sign and number of stars can be set; steps can be named; fields can be moved with the arrow keys; a deleted form's number is not used again.
+* Leaving the FAQ & Buttons or Live Chat section with unsaved changes asks first, and a form tells visitors without JavaScript that it cannot be sent.
+* Settings: captcha secrets are stored encrypted, and you can choose to erase all data when the plugin is deleted (off by default).
+* Visitors: fewer style files on form pages, automatic popups wait for an open popup, the accessibility panel works with the keyboard and screen readers, and form drafts are kept only until the tab is closed.
+
+= 1.3.03 =
+* Forms: the File Upload field works. Choose images, documents or both, the largest size, the number of files, and whether they are attached to the notification email.
+* Files are private: they are not in the Media Library, only administrators can download them (from Form Submissions or the link in the email), and they are deleted with their submission, after 30 days at the latest.
+
+= 1.3.02 =
+* Security: form answers are checked on the server (required, e-mail, number, date, phone), AI tools can no longer be steered to addresses inside your network, and the AI, chat, tracking and e-mail endpoints have limits per visitor and per site.
+* Forms: fields hidden by a rule stay hidden, Continue no longer sends a multi-step form early, checkbox groups accept any choice, two fields with the same label are both kept, and an entry is no longer lost on a page cached for longer than a day.
+* Forms: a form with a file upload field can be sent again.
+* Popups: the keyboard stays inside an open popup and returns to the link that opened it; a second message can be sent from the same popup.
+* Admin: when saved data cannot be loaded, saving is turned off so it cannot be overwritten. Edits made while a save is running are kept, and leaving a page with unsaved changes asks first.
+* Admin: Discard brings back your last saved settings, the popup heading keeps the order you type in, importing a form asks before replacing one, and the submissions CSV holds every row.
+* Fixes for multisite clean-up, uninstall, backup import, long Bengali text, dark mode, right-to-left pages and PHP notices.
+
+= 1.3.01 =
+* Design: the admin, forms, popups, chat, accessibility and language dock, mobile bar, emails, client report and PDF follow the Nexus UI Kit (colours, type, spacing, corners, states).
+* Admin: Form Submissions shows its search and filters as labelled fields and lists visitors by name and email; the save bar shows when there are unsaved changes; delete and clear actions use one confirmation dialog.
+* Forms: labels sit above their fields, multi-step forms show numbered steps and step titles with Back and Continue, and a field that stops the form shows its error message below it.
+* Popup: the floating dock hides while a popup is open, so it no longer covers the close button on phones.
+* Defaults only: colours and sizes already saved in your settings, forms and popups are kept.
 
 = 1.3.00 =
 * Admin: redesigned admin with its buildable source in `admin/src`; buttons, switches, inputs, selects and tabs share one size, font and style on every screen.

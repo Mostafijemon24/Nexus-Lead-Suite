@@ -27,12 +27,12 @@ final class Report_Pdf {
 	private const PAGE_H = 792.0;
 	private const MARGIN = 48.0;
 
-	private const INK     = '0.059 0.090 0.165'; // slate-900
-	private const BODY    = '0.118 0.161 0.231'; // slate-800
-	private const MUTED   = '0.392 0.455 0.545'; // slate-500
-	private const PRIMARY = '0.145 0.388 0.922'; // blue-600
-	private const BORDER  = '0.886 0.910 0.941'; // slate-200
-	private const TINT    = '0.973 0.980 0.988'; // slate-50
+	private const INK     = '0.082 0.102 0.176'; // #151a2d
+	private const BODY    = '0.196 0.231 0.306'; // #323b4e
+	private const MUTED   = '0.357 0.404 0.471'; // #5b6778
+	private const PRIMARY = '0.231 0.247 0.847'; // #3b3fd8
+	private const BORDER  = '0.882 0.898 0.937'; // #e1e5ef
+	private const TINT    = '0.945 0.953 0.976'; // #f1f3f9
 
 	/**
 	 * Embedded font.
@@ -61,6 +61,13 @@ final class Report_Pdf {
 	 * @var float
 	 */
 	private $y = 0.0;
+
+	/**
+	 * Whether the report holds text the font cannot draw.
+	 *
+	 * @var bool
+	 */
+	private $has_unprintable = false;
 
 	/**
 	 * Cover logo: jpeg_bytes, w, h, max_display.
@@ -134,11 +141,20 @@ final class Report_Pdf {
 	 * @return void
 	 */
 	private function render( array $report ): void {
+		$report   = $this->mark_unprintable( $report );
 		$meta     = isset( $report['meta'] ) && is_array( $report['meta'] ) ? $report['meta'] : array();
 		$sections = isset( $meta['sections'] ) && is_array( $meta['sections'] ) ? $meta['sections'] : array();
 
 		$this->new_page();
 		$this->cover( $meta );
+		if ( $this->has_unprintable ) {
+			$this->paragraph(
+				__( 'Text marked [?] is written in letters this PDF font does not have. Open the report in the browser and use Print to see it in full.', 'nexus-lead-suite' ),
+				8.5,
+				self::MUTED
+			);
+			$this->y -= 10;
+		}
 
 		if ( in_array( 'summary', $sections, true ) && is_array( $report['summary'] ?? null ) ) {
 			$this->summary_section( $report['summary'], $meta );
@@ -147,10 +163,10 @@ final class Report_Pdf {
 			$this->forms_section( $report['forms'], $meta );
 		}
 		if ( in_array( 'chats', $sections, true ) && is_array( $report['chats'] ?? null ) ) {
-			$this->chats_section( $report['chats'] );
+			$this->chats_section( $report['chats'], $meta );
 		}
 		if ( in_array( 'activities', $sections, true ) && is_array( $report['activities'] ?? null ) ) {
-			$this->activities_section( $report['activities'] );
+			$this->activities_section( $report['activities'], $meta );
 		}
 
 		$this->end_page();
@@ -283,7 +299,7 @@ final class Report_Pdf {
 	 * @return void
 	 */
 	private function forms_section( array $forms, array $meta ): void {
-		$this->heading( sprintf( '%s (%d)', __( 'Form submissions', 'nexus-lead-suite' ), count( $forms ) ) );
+		$this->list_heading( __( 'Form submissions', 'nexus-lead-suite' ), count( $forms ), (int) ( $meta['totals']['forms'] ?? 0 ) );
 
 		if ( empty( $forms ) ) {
 			$this->paragraph( __( 'No submissions in this period.', 'nexus-lead-suite' ), 9.5, self::MUTED );
@@ -317,10 +333,11 @@ final class Report_Pdf {
 	 * One block per conversation, with the full transcript.
 	 *
 	 * @param array<int,array<string,mixed>> $chats Conversations.
+	 * @param array<string,mixed>            $meta  Report meta.
 	 * @return void
 	 */
-	private function chats_section( array $chats ): void {
-		$this->heading( sprintf( '%s (%d)', __( 'Chat conversations', 'nexus-lead-suite' ), count( $chats ) ) );
+	private function chats_section( array $chats, array $meta ): void {
+		$this->list_heading( __( 'Chat conversations', 'nexus-lead-suite' ), count( $chats ), (int) ( $meta['totals']['chats'] ?? 0 ) );
 
 		if ( empty( $chats ) ) {
 			$this->paragraph( __( 'No conversations in this period.', 'nexus-lead-suite' ), 9.5, self::MUTED );
@@ -370,10 +387,11 @@ final class Report_Pdf {
 	 * The activity log, as a wrapping table.
 	 *
 	 * @param array<int,array<string,mixed>> $rows Activity rows.
+	 * @param array<string,mixed>            $meta Report meta.
 	 * @return void
 	 */
-	private function activities_section( array $rows ): void {
-		$this->heading( sprintf( '%s (%d)', __( 'Activity', 'nexus-lead-suite' ), count( $rows ) ) );
+	private function activities_section( array $rows, array $meta ): void {
+		$this->list_heading( __( 'Activity', 'nexus-lead-suite' ), count( $rows ), (int) ( $meta['totals']['activities'] ?? 0 ) );
 
 		if ( empty( $rows ) ) {
 			$this->paragraph( __( 'No activity in this period.', 'nexus-lead-suite' ), 9.5, self::MUTED );
@@ -404,6 +422,70 @@ final class Report_Pdf {
 	}
 
 	/* ── building blocks ───────────────────────────────────────────────── */
+
+	/**
+	 * Section title with its row count, saying so when the list is cut.
+	 *
+	 * @param string $title Title.
+	 * @param int    $shown Rows in the list.
+	 * @param int    $total Rows that match.
+	 * @return void
+	 */
+	private function list_heading( string $title, int $shown, int $total ): void {
+		if ( $total <= $shown ) {
+			$this->heading( sprintf( '%s (%d)', $title, $shown ) );
+			return;
+		}
+
+		/* translators: 1: section title, 2: rows shown, 3: rows in total. */
+		$this->heading( sprintf( __( '%1$s (%2$d of %3$d)', 'nexus-lead-suite' ), $title, $shown, $total ) );
+		$this->paragraph(
+			sprintf(
+				/* translators: 1: rows shown, 2: rows in total. */
+				__( 'Only the newest %1$d of %2$d are listed. Choose a shorter period to see the rest.', 'nexus-lead-suite' ),
+				$shown,
+				$total
+			),
+			8.5,
+			self::MUTED
+		);
+		$this->y -= 6;
+	}
+
+	/**
+	 * Marks words in a script the PDF font has no letters for (Bengali, Arabic, Chinese …).
+	 * They used to be left out, so an answer looked empty.
+	 *
+	 * @param mixed $value Report value.
+	 * @return mixed
+	 */
+	private function mark_unprintable( $value ) {
+		if ( is_array( $value ) ) {
+			return array_map( array( $this, 'mark_unprintable' ), $value );
+		}
+		if ( ! is_string( $value ) || ! preg_match( '/[^\x00-\x{24F}]/u', $value ) ) {
+			return $value;
+		}
+
+		$missing = false;
+		$marked  = (string) preg_replace_callback(
+			'/[\p{L}\p{N}][\p{L}\p{M}\p{N}\x{200C}\x{200D}]*/u',
+			function ( array $m ) use ( &$missing ): string {
+				if ( $this->font->can_draw( $m[0] ) ) {
+					return $m[0];
+				}
+				$missing = true;
+				return '[?]';
+			},
+			$value
+		);
+		if ( ! $missing ) {
+			return $value;
+		}
+		$this->has_unprintable = true;
+
+		return (string) preg_replace( '/\[\?\](?:[^\p{L}\p{N}\[]*\[\?\])+/u', '[?]', $marked );
+	}
 
 	/**
 	 * Section title with a rule under it.
@@ -460,15 +542,15 @@ final class Report_Pdf {
 		$value_w = self::PAGE_W - ( 2 * self::MARGIN ) - $label_w;
 		$lines   = $this->wrap( '' !== $value ? $value : '—', $value_w, 9.5 );
 
-		$this->need( count( $lines ) * 13 + 4 );
-		$top = $this->y;
+		// Keep a short answer together; let a long one run on to the next page.
+		$this->need( min( count( $lines ), 4 ) * 13 + 4 );
 
-		$this->text( $this->fit( $label, $label_w - 8, 9.5 ), self::MARGIN, 9.5, false, self::MUTED, $top );
-		foreach ( $lines as $i => $line ) {
-			$this->text( $line, self::MARGIN + $label_w, 9.5, false, self::BODY, $top - ( $i * 13 ) );
+		$this->text( $this->fit( $label, $label_w - 8, 9.5 ), self::MARGIN, 9.5, false, self::MUTED );
+		foreach ( $lines as $line ) {
+			$this->need( 13 );
+			$this->text( $line, self::MARGIN + $label_w, 9.5, false, self::BODY );
+			$this->y -= 13;
 		}
-
-		$this->y = $top - ( count( $lines ) * 13 );
 	}
 
 	/**

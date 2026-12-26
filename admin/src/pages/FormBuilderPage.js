@@ -36,6 +36,8 @@ import {
   Lx,
   Md,
   ModalShell,
+  confirmDialog,
+  loadErrorText,
   Mx,
   Oi,
   PageFrame,
@@ -43,6 +45,7 @@ import {
   Px,
   Qe,
   StickyFooter,
+  useUnsaved,
   SuccessModal,
   Tx,
   Ui,
@@ -534,6 +537,7 @@ function FieldCard({
   onDragEnd: x,
   onHoverEdge: f,
   onDropEdge: S,
+  onMove: nlsMove,
 }) {
   var y, P, M, T, F, V, z;
   const U = d === (a == null ? void 0 : a.id) && !!i,
@@ -590,9 +594,22 @@ function FieldCard({
                 h == null || h(a == null ? void 0 : a.id));
             },
             onDragEnd: () => (x == null ? void 0 : x()),
+            id: `nls-move-${a.id}`,
+            role: "button",
+            tabIndex: 0,
+            onKeyDown: (N) => {
+              const by = N.key === "ArrowUp" ? -1 : N.key === "ArrowDown" ? 1 : 0;
+              // Enter and Space belong to the card around the handle, which opens the field settings.
+              if (!by) return;
+              (N.preventDefault(), N.stopPropagation(), nlsMove(by));
+              window.requestAnimationFrame(() => {
+                const el = document.getElementById(`nls-move-${a.id}`);
+                el && el.focus();
+              });
+            },
             className: "nls-fb-field__handle",
-            "aria-label": "Drag to move",
-            title: "Drag to move",
+            "aria-label": `Move ${(a.settings && a.settings.label) || (a.module && a.module.name) || "field"}: drag, or press the up or down arrow key`,
+            title: "Drag to move, or use the arrow keys",
             children: v.jsx(Tx, {
               size: 18,
             }),
@@ -675,7 +692,7 @@ function FieldCard({
     ],
   });
 }
-function $x({ block: a, dnd: o, onSelectField: i, onRemoveField: d }) {
+function $x({ block: a, dnd: o, onSelectField: i, onRemoveField: d, onInsertFields: nlsInsert }) {
   var u, p;
   const h = Math.max(
       1,
@@ -683,9 +700,9 @@ function $x({ block: a, dnd: o, onSelectField: i, onRemoveField: d }) {
     ),
     x = Array.isArray((p = a == null ? void 0 : a.layout) == null ? void 0 : p.items) ? a.layout.items : [],
     f = h === 1 ? "grid-cols-1" : h === 2 ? "grid-cols-2" : h === 3 ? "grid-cols-3" : "grid-cols-4";
-  return v.jsx("div", {
+  return v.jsxs("div", {
     className: "nls-fb-layout",
-    children: v.jsx("div", {
+    children: [v.jsx("div", {
       className: ["grid gap-3", f].join(" "),
       children: Array.from({
         length: h,
@@ -695,7 +712,13 @@ function $x({ block: a, dnd: o, onSelectField: i, onRemoveField: d }) {
           "div",
           {
             className: "space-y-3",
-            children: P.map((M) =>
+            children: P.length === 0 ? v.jsx("button", {
+              type: "button",
+              onClick: () => nlsInsert({ layoutId: a.id, column: y }),
+              className: "nls-btn nls-btn--dashed nls-btn--block",
+              "aria-label": `Add a field to column ${y + 1}`,
+              children: "+ Add field",
+            }) : P.map((M) =>
               v.jsx(
                 FieldCard,
                 {
@@ -707,6 +730,7 @@ function $x({ block: a, dnd: o, onSelectField: i, onRemoveField: d }) {
                   onDragEnd: o.onDragEnd,
                   onHoverEdge: o.onHoverEdge,
                   onDropEdge: o.onDropEdge,
+                  onMove: (by) => o.onMove(M.id, by),
                   onRemove: () => d(M.id),
                   onEdit: () => i(M.id),
                 },
@@ -718,9 +742,15 @@ function $x({ block: a, dnd: o, onSelectField: i, onRemoveField: d }) {
         );
       }),
     }),
+    x.some((S) => (S || []).length) ? null : v.jsx("button", {
+      type: "button",
+      onClick: () => d(a.id),
+      className: "nls-btn nls-btn--ghost nls-btn--sm",
+      children: "Remove empty columns",
+    })],
   });
 }
-function FieldList({ blocks: a, onSelectField: o, onRemoveField: i, onInsertFields: d, onDropField: u }) {
+function FieldList({ blocks: a, onSelectField: o, onRemoveField: i, onInsertFields: d, onDropField: u, onMoveField: nlsMove }) {
   const p = Array.isArray(a) ? a : [],
     [h, x] = Qe.useState(null),
     [f, S] = Qe.useState(null),
@@ -742,8 +772,9 @@ function FieldList({ blocks: a, onSelectField: o, onRemoveField: i, onInsertFiel
         onDropEdge: (T, F, V) => {
           (x(null), S(null), P(null), u == null || u(T, F, V));
         },
+        onMove: nlsMove,
       }),
-      [h, f, y, u],
+      [h, f, y, u, nlsMove],
     );
   return v.jsxs("div", {
     className: "nls-fb-canvas",
@@ -807,6 +838,7 @@ function FieldList({ blocks: a, onSelectField: o, onRemoveField: i, onInsertFiel
                         dnd: M,
                         onSelectField: o,
                         onRemoveField: i,
+                        onInsertFields: d,
                       },
                       T.id,
                     )
@@ -821,6 +853,7 @@ function FieldList({ blocks: a, onSelectField: o, onRemoveField: i, onInsertFiel
                         onDragEnd: M.onDragEnd,
                         onHoverEdge: M.onHoverEdge,
                         onDropEdge: M.onDropEdge,
+                        onMove: (by) => M.onMove(T.id, by),
                         onRemove: () => i(T.id),
                         onEdit: () => o(T.id),
                       },
@@ -954,6 +987,7 @@ function Ox(a, o) {
   const d = [];
   for (const u of a)
     if ((u == null ? void 0 : u.kind) === "layout") {
+      if (u.id === o) continue;
       const p = (((i = u.layout) == null ? void 0 : i.items) || []).map((h) =>
         (h || []).filter((x) => (x == null ? void 0 : x.id) !== o),
       );
@@ -1041,6 +1075,29 @@ function Bx(a, o) {
     blocks: Nn(u),
     removed: d,
   };
+}
+/** Moves a field one place up (-1) or down (1): in the list, or inside its layout block. */
+function nlsMoveField(blocks, id, by) {
+  const at = blocks.findIndex((x) => x && x.id === id);
+  if (at >= 0) {
+    if (!blocks[at + by]) return blocks;
+    const next = [...blocks];
+    [next[at], next[at + by]] = [next[at + by], next[at]];
+    return next;
+  }
+  return blocks.map((x) => {
+    if (!x || x.kind !== "layout") return x;
+    const items = ((x.layout && x.layout.items) || []).map((c) => [...(c || [])]),
+      slots = items.flatMap((c, col) => c.map((f, row) => ({ col, row, id: f && f.id }))),
+      k = slots.findIndex((p) => p.id === id),
+      from = slots[k],
+      to = slots[k + by];
+    if (!from || !to) return x;
+    const moved = items[from.col][from.row];
+    items[from.col][from.row] = items[to.col][to.row];
+    items[to.col][to.row] = moved;
+    return { ...x, layout: { ...x.layout, items } };
+  });
 }
 function Ux(a, o, i, d) {
   if (!o || !i || o === i) return a;
@@ -1185,8 +1242,19 @@ function FormCanvas({ form: a, onPatchForm: o, onSelectionChange: i }) {
         columnSpan: I.columnSpan,
         settings: Md(I.columnSpan),
       };
+      // Picked for one column of a layout block: it goes there instead of the end of the list.
+      const nlsBlock = S && z.find((le) => le.id === S.layoutId);
       (w({
-        fields: [...z, j],
+        fields: nlsBlock
+          ? z.map((le) => {
+              var ie;
+              if (le !== nlsBlock) return le;
+              const O = (((ie = le.layout) == null ? void 0 : ie.items) || []).map((te) => te || []);
+              for (; O.length <= S.column; ) O.push([]);
+              O[S.column] = [...O[S.column], j];
+              return { ...le, layout: { ...(le.layout || {}), items: O } };
+            })
+          : [...z, j],
       }),
         f(j.id),
         y(null),
@@ -1256,6 +1324,46 @@ function FormCanvas({ form: a, onPatchForm: o, onSelectionChange: i }) {
                 "Add Step",
               ],
             }),
+            T.length > 1
+              ? v.jsx("button", {
+                  type: "button",
+                  onClick: async () => {
+                    const I = T[F];
+                    if (
+                      (I.fields || []).length &&
+                      !(await confirmDialog({
+                        title: `Remove “${I.title || `Step ${F + 1}`}”?`,
+                        message: "The step and all its fields are removed for good when you save.",
+                        confirmLabel: "Remove step",
+                      }))
+                    )
+                      return;
+                    const C = T.filter((J) => J !== I);
+                    (o({
+                      steps: C,
+                      ...(C.length === 1 ? { formType: "simple" } : {}),
+                    }),
+                      f(null),
+                      M(C[Math.max(0, F - 1)].id));
+                  },
+                  className: "nls-btn nls-btn--ghost nls-btn--sm",
+                  children: "Remove Step",
+                })
+              : null,
+            T[F]
+              ? v.jsxs("label", {
+                  className: "nls-field nls-fb-steps__name",
+                  children: [
+                    v.jsx("span", { className: "nls-field__label", children: "Step name" }),
+                    v.jsx("input", {
+                      type: "text",
+                      value: T[F].title || "",
+                      placeholder: `Step ${F + 1}`,
+                      onChange: (I) => w({ title: I.target.value }),
+                    }),
+                  ],
+                })
+              : null,
           ],
         }),
       v.jsx(FieldList, {
@@ -1287,6 +1395,7 @@ function FormCanvas({ form: a, onPatchForm: o, onSelectionChange: i }) {
             fields: Ux(z, I, C, J),
           });
         },
+        onMoveField: (I, by) => w({ fields: nlsMoveField(z, I, by) }),
         onInsertFields: (I) => {
           (y(I || null), h(!0));
         },
@@ -1318,6 +1427,20 @@ function FieldSettingsPanel({ field: a, onUpdate: o, onClose: i }) {
       };
       o(a.id, _);
     },
+    nlsBox = (key, label, hint = "", extra = {}) =>
+      v.jsxs("label", {
+        className: "nls-field",
+        children: [
+          v.jsx("span", { className: "nls-field__label", children: label }),
+          v.jsx("input", {
+            type: "text",
+            value: (a.settings || {})[key] ?? "",
+            placeholder: hint,
+            onChange: (B) => C(key, B.target.value),
+            ...extra,
+          }),
+        ],
+      }),
     J = async (B, ee = {}) => {
       var _, X, L;
       const A =
@@ -1402,7 +1525,8 @@ function FieldSettingsPanel({ field: a, onUpdate: o, onClose: i }) {
       type: "none",
       characterLimit: 0,
     },
-    me = j.addressParts || {};
+    me = j.addressParts || {},
+    up = { groups: ["images", "documents"], maxSizeMb: 5, maxFiles: 1, attach: !1, ...(j.upload || {}) };
   return v.jsxs("div", {
     className: "nls-fb-fs",
     children: [
@@ -1521,6 +1645,69 @@ function FieldSettingsPanel({ field: a, onUpdate: o, onClose: i }) {
           }),
         ],
       }),
+      u === "html" &&
+        v.jsxs("section", {
+          className: "nls-fb-fs__group",
+          children: [
+            v.jsx("p", { className: "nls-fb-fs__group-title", children: "HTML" }),
+            v.jsxs("label", {
+              className: "nls-field",
+              children: [
+                v.jsx("span", { className: "nls-field__label", children: "HTML content" }),
+                v.jsx("textarea", {
+                  className: "nls-mono",
+                  rows: 6,
+                  value: j.html != null ? j.html : j.content || "",
+                  onChange: (B) => C("html", B.target.value),
+                }),
+                v.jsx("span", {
+                  className: "nls-field__hint",
+                  children: "Text, links, images and simple formatting. Scripts and form tags are removed when you save.",
+                }),
+              ],
+            }),
+          ],
+        }),
+      (u === "hidden" || u === "postdata") &&
+        v.jsxs("section", {
+          className: "nls-fb-fs__group",
+          children: [
+            v.jsx("p", { className: "nls-fb-fs__group-title", children: "Value" }),
+            nlsBox("defaultValue", "Value sent with the form"),
+          ],
+        }),
+      u === "slider" &&
+        v.jsxs("section", {
+          className: "nls-fb-fs__group",
+          children: [
+            v.jsx("p", { className: "nls-fb-fs__group-title", children: "Range" }),
+            v.jsxs("div", {
+              className: "nls-grid-2",
+              children: [
+                nlsBox("min", "Lowest", "0", { type: "number", step: "any" }),
+                nlsBox("max", "Highest", "100", { type: "number", step: "any" }),
+                nlsBox("step", "Step", "1", { type: "number", step: "any", min: 0 }),
+                nlsBox("defaultValue", "Starts at", "Lowest", { type: "number", step: "any" }),
+              ],
+            }),
+          ],
+        }),
+      u === "currency" &&
+        v.jsxs("section", {
+          className: "nls-fb-fs__group",
+          children: [
+            v.jsx("p", { className: "nls-fb-fs__group-title", children: "Currency" }),
+            nlsBox("currency", "Currency sign", "$", { maxLength: 8 }),
+          ],
+        }),
+      u === "rating" &&
+        v.jsxs("section", {
+          className: "nls-fb-fs__group",
+          children: [
+            v.jsx("p", { className: "nls-fb-fs__group-title", children: "Stars" }),
+            nlsBox("max", "Number of stars (1–10)", "5", { type: "number", min: 1, max: 10, step: 1 }),
+          ],
+        }),
       (u === "radio" || u === "checkbox" || u === "dropdown") &&
         v.jsxs("section", {
           className: "nls-fb-fs__group",
@@ -2249,6 +2436,92 @@ function FieldSettingsPanel({ field: a, onUpdate: o, onClose: i }) {
                   B,
                 );
               }),
+            }),
+          ],
+        }),
+      u === "file-upload" &&
+        v.jsxs("section", {
+          className: "nls-fb-fs__group",
+          children: [
+            v.jsx("p", { className: "nls-fb-fs__group-title", children: "Upload" }),
+            v.jsxs("div", {
+              className: "nls-field nls-fb-fs__stack",
+              role: "group",
+              "aria-label": "Allowed files",
+              children: [
+                v.jsx("p", { className: "nls-field__label", children: "Allowed files" }),
+                ...[
+                  ["images", "Images (JPG, PNG, GIF, WebP)"],
+                  ["documents", "Documents (PDF, Word, Excel, ODT, TXT, CSV)"],
+                ].map(([B, ee]) => {
+                  const on = up.groups.includes(B);
+                  return v.jsxs(
+                    "label",
+                    {
+                      className: "nls-check",
+                      children: [
+                        v.jsx("input", {
+                          type: "checkbox",
+                          checked: on,
+                          // One type has to stay on.
+                          onChange: () =>
+                            (on && up.groups.length === 1) ||
+                            C("upload", {
+                              ...up,
+                              groups: on ? up.groups.filter((g) => g !== B) : [...up.groups, B],
+                            }),
+                        }),
+                        ee,
+                      ],
+                    },
+                    B,
+                  );
+                }),
+                v.jsx("span", { className: "nls-field__hint", children: "At least one stays on." }),
+              ],
+            }),
+            ...[
+              ["maxSizeMb", "Largest file (MB)", 50, "Your server may allow less. The form shows visitors the real limit."],
+              ["maxFiles", "Number of files", 5, "From 1 to 5."],
+            ].map(([B, ee, _, X]) =>
+              v.jsxs(
+                "label",
+                {
+                  className: "nls-field nls-fb-fs__stack",
+                  children: [
+                    v.jsx("span", { className: "nls-field__label", children: ee }),
+                    v.jsx("input", {
+                      type: "number",
+                      min: 1,
+                      max: _,
+                      value: up[B],
+                      onChange: (L) =>
+                        C("upload", {
+                          ...up,
+                          [B]: L.target.value === "" ? "" : Math.min(_, Math.max(1, parseInt(L.target.value, 10) || 1)),
+                        }),
+                    }),
+                    v.jsx("span", { className: "nls-field__hint", children: X }),
+                  ],
+                },
+                B,
+              ),
+            ),
+            v.jsxs("label", {
+              className: "nls-check",
+              children: [
+                v.jsx("input", {
+                  type: "checkbox",
+                  checked: !!up.attach,
+                  onChange: (B) => C("upload", { ...up, attach: B.target.checked }),
+                }),
+                "Attach files to the notification email",
+              ],
+            }),
+            v.jsx("p", {
+              className: "nls-field__hint",
+              children:
+                "Off is safer for private documents: the email then has a link that only administrators can open. Up to 10 MB is attached.",
             }),
           ],
         }),
@@ -3443,7 +3716,8 @@ function nlsDevNum(a, o, i, d) {
   const u = nlsDevKey(o, i);
   if (i !== "desktop" && a[u] != null && a[u] !== "") {
     const p = parseInt(a[u], 10);
-    if (!isNaN(p)) return Math.max(0, p);
+    // 0 means "same as desktop", as on the site.
+    if (p > 0) return p;
   }
   if (a[o] != null && a[o] !== "") {
     const v = parseInt(a[o], 10);
@@ -3492,7 +3766,7 @@ function nlsApplyTypoToAllModules(a, o) {
   const u = Math.max(10, parseInt(i.fontSize != null ? i.fontSize : a.labelFontSize, 10) || 13);
   const p = String(i.fontWeight || a.labelFontWeight || "600");
   const h = String(i.lineHeight || a.labelLineHeight || "1.4");
-  const f = i.color || a.labelColor || "#334155";
+  const f = i.color || a.labelColor || "#323b4e";
   const m = Math.max(10, u - 2);
   return nlsDesignPatch(a, {
     labelFontFamily: d,
@@ -3534,7 +3808,7 @@ function nlsFieldStyleFromGlobal(a) {
   return {
     backgroundColor: o.fieldBackgroundColor || "#ffffff",
     textColor: i,
-    borderColor: o.fieldBorderColor || "#cbd5e1",
+    borderColor: o.fieldBorderColor || "#8590a3",
     borderRadius: (() => {
       const _r = parseInt(o.fieldBorderRadius, 10);
       return !isNaN(_r) && _r >= 0 ? _r : 6;
@@ -3988,9 +4262,9 @@ function FormCard({
                   }),
                   e.jsx("button", {
                     type: "button",
-                    onClick: () => {
+                    onClick: async () => {
                       /* Every other delete in the admin asks first; this one removed the form on a single click. */
-                      if (window.confirm(`Delete the form "${a.name || "Untitled Form"}"? It is removed for good when you save.`))
+                      if (await confirmDialog({ title: "Delete form?", message: `“${a.name || "Untitled Form"}” is removed for good when you save.` }))
                         u(a.id);
                     },
                     className: "nls-icon-btn nls-icon-btn--danger",
@@ -4384,7 +4658,7 @@ function FormCard({
                                                                                                         "Form text",
                                                                                                       value:
                                                                                                         M.textColor ||
-                                                                                                        "#1e293b",
+                                                                                                        "#1f2638",
                                                                                                       onChange:
                                                                                                         function (H) {
                                                                                                           h(a.id, {
@@ -4459,7 +4733,7 @@ function FormCard({
                                                                                                           value:
                                                                                                             M.primaryColor ||
                                                                                                             M.buttonColor ||
-                                                                                                            "#7c3aed",
+                                                                                                            "#3b3fd8",
                                                                                                           onChange:
                                                                                                             function (
                                                                                                               H,
@@ -4490,7 +4764,7 @@ function FormCard({
                                                                                                       label: "Success",
                                                                                                       value:
                                                                                                         M.successColor ||
-                                                                                                        "#16a34a",
+                                                                                                        "#0b7a55",
                                                                                                       onChange:
                                                                                                         function (H) {
                                                                                                           nlsCommitDesign(
@@ -4518,7 +4792,7 @@ function FormCard({
                                                                                                               "Error text",
                                                                                                             value:
                                                                                                               M.errorColor ||
-                                                                                                              "#dc2626",
+                                                                                                              "#c22a2a",
                                                                                                             onChange:
                                                                                                               function (
                                                                                                                 H,
@@ -4543,7 +4817,7 @@ function FormCard({
                                                                                                               "Error border",
                                                                                                             value:
                                                                                                               M.errorBorderColor ||
-                                                                                                              "#dc2626",
+                                                                                                              "#c22a2a",
                                                                                                             onChange:
                                                                                                               function (
                                                                                                                 H,
@@ -4573,7 +4847,7 @@ function FormCard({
                                                                                                             M.stepperColor ||
                                                                                                             M.primaryColor ||
                                                                                                             M.buttonColor ||
-                                                                                                            "#7c3aed",
+                                                                                                            "#3b3fd8",
                                                                                                           onChange:
                                                                                                             function (
                                                                                                               H,
@@ -4655,7 +4929,7 @@ function FormCard({
                                                                                                                   "Border",
                                                                                                                 value:
                                                                                                                   M.fieldBorderColor ||
-                                                                                                                  "#cbd5e1",
+                                                                                                                  "#c9d0df",
                                                                                                                 onChange:
                                                                                                                   function (
                                                                                                                     H,
@@ -4680,7 +4954,7 @@ function FormCard({
                                                                                                                   "Focus",
                                                                                                                 value:
                                                                                                                   M.focusBorderColor ||
-                                                                                                                  "#7c3aed",
+                                                                                                                  "#3b3fd8",
                                                                                                                 onChange:
                                                                                                                   function (
                                                                                                                     H,
@@ -5070,7 +5344,7 @@ function FormCard({
                                                                               {
                                                                                 label: "Border color",
                                                                                 value:
-                                                                                  M["fieldBorderColor"] || "#cbd5e1",
+                                                                                  M["fieldBorderColor"] || "#8590a3",
                                                                                 onChange: (H) =>
                                                                                   nlsCommitDesign(h, a, M, {
                                                                                     ["fieldBorderColor"]: H,
@@ -5112,7 +5386,7 @@ function FormCard({
                                                                               type: "text",
                                                                               value: M["formShadow"] ?? "",
                                                                               placeholder:
-                                                                                "0 2px 8px rgba(15,23,42,.07)",
+                                                                                "0 2px 8px rgba(21,26,45,.07)",
                                                                               onChange: (H) =>
                                                                                 nlsCommitDesign(h, a, M, {
                                                                                   ["formShadow"]: H.target.value,
@@ -5132,7 +5406,7 @@ function FormCard({
                                                                               {
                                                                                 label: "Focus border",
                                                                                 value:
-                                                                                  M["focusBorderColor"] || "#7c3aed",
+                                                                                  M["focusBorderColor"] || "#3b3fd8",
                                                                                 onChange: (H) =>
                                                                                   nlsCommitDesign(h, a, M, {
                                                                                     ["focusBorderColor"]: H,
@@ -5145,7 +5419,7 @@ function FormCard({
                                                                               {
                                                                                 label: "Error border",
                                                                                 value:
-                                                                                  M["errorBorderColor"] || "#dc2626",
+                                                                                  M["errorBorderColor"] || "#c22a2a",
                                                                                 onChange: (H) =>
                                                                                   nlsCommitDesign(h, a, M, {
                                                                                     ["errorBorderColor"]: H,
@@ -5167,7 +5441,7 @@ function FormCard({
                                                                               type: "text",
                                                                               value: M["focusShadow"] ?? "",
                                                                               placeholder:
-                                                                                "0 0 0 3px rgba(124,58,237,.25)",
+                                                                                "0 0 0 3px rgba(59,63,216,.25)",
                                                                               onChange: (H) =>
                                                                                 nlsCommitDesign(h, a, M, {
                                                                                   ["focusShadow"]: H.target.value,
@@ -5384,7 +5658,7 @@ function FormCard({
                                                                                   FormColorField,
                                                                                   {
                                                                                     label: "Text color",
-                                                                                    value: M["labelColor"] || "#334155",
+                                                                                    value: M["labelColor"] || "#323b4e",
                                                                                     onChange: (H) =>
                                                                                       nlsCommitDesign(h, a, M, {
                                                                                         ["labelColor"]: H,
@@ -5556,7 +5830,7 @@ function FormCard({
                                                                                     label: "Text color",
                                                                                     value:
                                                                                       M["placeholderColor"] ||
-                                                                                      "#94a3b8",
+                                                                                      "#8590a3",
                                                                                     onChange: (H) =>
                                                                                       nlsCommitDesign(h, a, M, {
                                                                                         ["placeholderColor"]: H,
@@ -5890,7 +6164,7 @@ function FormCard({
                                                                                   FormColorField,
                                                                                   {
                                                                                     label: "Text color",
-                                                                                    value: M["descColor"] || "#64748b",
+                                                                                    value: M["descColor"] || "#5b6778",
                                                                                     onChange: (H) =>
                                                                                       nlsCommitDesign(h, a, M, {
                                                                                         ["descColor"]: H,
@@ -6057,7 +6331,7 @@ function FormCard({
                                                                                   FormColorField,
                                                                                   {
                                                                                     label: "Error text",
-                                                                                    value: M["errorColor"] || "#dc2626",
+                                                                                    value: M["errorColor"] || "#c22a2a",
                                                                                     onChange: (H) =>
                                                                                       nlsCommitDesign(h, a, M, {
                                                                                         ["errorColor"]: H,
@@ -6226,7 +6500,7 @@ function FormCard({
                                                                                   {
                                                                                     label: "Success text",
                                                                                     value:
-                                                                                      M["successColor"] || "#16a34a",
+                                                                                      M["successColor"] || "#0b7a55",
                                                                                     onChange: (H) =>
                                                                                       nlsCommitDesign(h, a, M, {
                                                                                         ["successColor"]: H,
@@ -6373,7 +6647,7 @@ function FormCard({
                                                                                   : M[base] != null &&
                                                                                       M[base] !== "" &&
                                                                                       !isNaN(raw) &&
-                                                                                      raw >= 0
+                                                                                      raw > 0
                                                                                     ? raw
                                                                                     : desktop;
                                                                               return e.jsxs("div", {
@@ -6470,11 +6744,12 @@ function FormCard({
                                                                                           e.jsx("input", {
                                                                                             type: "checkbox",
                                                                                             checked:
-                                                                                              M.autoStack !== false,
+                                                                                              !M.autoStackSet || M.autoStack !== false,
                                                                                             onChange: (H) =>
                                                                                               nlsCommitDesign(h, a, M, {
                                                                                                 autoStack:
                                                                                                   !!H.target.checked,
+                                                                                                autoStackSet: true,
                                                                                               }),
                                                                                           }),
                                                                                           " Stack multi-column layouts to 1 column",
@@ -6891,9 +7166,9 @@ function FormCard({
                   }),
                   e.jsx("button", {
                     type: "button",
-                    onClick: () => {
+                    onClick: async () => {
                       /* Every other delete in the admin asks first; this one removed the form on a single click. */
-                      if (window.confirm(`Delete the form "${a.name || "Untitled Form"}"? It is removed for good when you save.`))
+                      if (await confirmDialog({ title: "Delete form?", message: `“${a.name || "Untitled Form"}” is removed for good when you save.` }))
                         u(a.id);
                     },
                     className: "nls-icon-btn nls-icon-btn--danger",
@@ -7240,7 +7515,7 @@ function FormCard({
                             FormColorField,
                             {
                               label: "Primary color",
-                              value: M["primaryColor"] || "#7c3aed",
+                              value: M["primaryColor"] || "#3b3fd8",
                               onChange: (H) =>
                                 nlsCommitDesign(h, a, M, {
                                   ["primaryColor"]: H,
@@ -7402,7 +7677,7 @@ function FormCard({
                             FormColorField,
                             {
                               label: "Text color",
-                              value: M["labelColor"] || "#334155",
+                              value: M["labelColor"] || "#323b4e",
                               onChange: (H) =>
                                 nlsCommitDesign(h, a, M, {
                                   ["labelColor"]: H,
@@ -7552,7 +7827,7 @@ function FormCard({
                             FormColorField,
                             {
                               label: "Text color",
-                              value: M["placeholderColor"] || "#94a3b8",
+                              value: M["placeholderColor"] || "#6b7280",
                               onChange: (H) =>
                                 nlsCommitDesign(h, a, M, {
                                   ["placeholderColor"]: H,
@@ -7852,7 +8127,7 @@ function FormCard({
                             FormColorField,
                             {
                               label: "Text color",
-                              value: M["descColor"] || "#64748b",
+                              value: M["descColor"] || "#5b6778",
                               onChange: (H) =>
                                 nlsCommitDesign(h, a, M, {
                                   ["descColor"]: H,
@@ -8002,7 +8277,7 @@ function FormCard({
                             FormColorField,
                             {
                               label: "Error text",
-                              value: M["errorColor"] || "#dc2626",
+                              value: M["errorColor"] || "#c22a2a",
                               onChange: (H) =>
                                 nlsCommitDesign(h, a, M, {
                                   ["errorColor"]: H,
@@ -8152,7 +8427,7 @@ function FormCard({
                             FormColorField,
                             {
                               label: "Success text",
-                              value: M["successColor"] || "#16a34a",
+                              value: M["successColor"] || "#0b7a55",
                               onChange: (H) =>
                                 nlsCommitDesign(h, a, M, {
                                   ["successColor"]: H,
@@ -8283,7 +8558,7 @@ function FormCard({
                             FormColorField,
                             {
                               label: "Border color",
-                              value: M["fieldBorderColor"] || "#cbd5e1",
+                              value: M["fieldBorderColor"] || "#8590a3",
                               onChange: (H) =>
                                 nlsCommitDesign(h, a, M, {
                                   ["fieldBorderColor"]: H,
@@ -8321,7 +8596,7 @@ function FormCard({
                           e.jsx("input", {
                             type: "text",
                             value: M["formShadow"] ?? "",
-                            placeholder: "0 2px 8px rgba(15,23,42,.07)",
+                            placeholder: "0 2px 8px rgba(21,26,45,.07)",
                             onChange: (H) =>
                               nlsCommitDesign(h, a, M, {
                                 ["formShadow"]: H.target.value,
@@ -8340,7 +8615,7 @@ function FormCard({
                             FormColorField,
                             {
                               label: "Focus border",
-                              value: M["focusBorderColor"] || "#7c3aed",
+                              value: M["focusBorderColor"] || "#3b3fd8",
                               onChange: (H) =>
                                 nlsCommitDesign(h, a, M, {
                                   ["focusBorderColor"]: H,
@@ -8352,7 +8627,7 @@ function FormCard({
                             FormColorField,
                             {
                               label: "Error border",
-                              value: M["errorBorderColor"] || "#dc2626",
+                              value: M["errorBorderColor"] || "#c22a2a",
                               onChange: (H) =>
                                 nlsCommitDesign(h, a, M, {
                                   ["errorBorderColor"]: H,
@@ -8372,7 +8647,7 @@ function FormCard({
                           e.jsx("input", {
                             type: "text",
                             value: M["focusShadow"] ?? "",
-                            placeholder: "0 0 0 3px rgba(124,58,237,.25)",
+                            placeholder: "0 0 0 3px rgba(59,63,216,.25)",
                             onChange: (H) =>
                               nlsCommitDesign(h, a, M, {
                                 ["focusShadow"]: H.target.value,
@@ -8396,10 +8671,11 @@ function FormCard({
                             children: [
                               e.jsx("input", {
                                 type: "checkbox",
-                                checked: M.autoStack !== false,
+                                checked: !M.autoStackSet || M.autoStack !== false,
                                 onChange: (H) =>
                                   nlsCommitDesign(h, a, M, {
                                     autoStack: !!H.target.checked,
+                                    autoStackSet: true,
                                   }),
                               }),
                               " Stack multi-column layouts to 1 column",
@@ -8577,8 +8853,11 @@ export function FormBuilderPage() {
     [W, I] = b.useState(!1),
     [C, J] = b.useState(!1),
     [j, le] = b.useState(null),
+    [nlsStored, nlsSetStored] = b.useState(null),
+    [nlsLoadErr, nlsSetLoadErr] = b.useState(""),
+    nlsLast = b.useRef(0),
     ie = (_) => {
-      const X = Jd(d);
+      const X = Jd(d, nlsLast.current);
       (u((L) => [...L, formFromTemplate(_, X)]), h(X), y("fields"), w(null), J(!1));
     };
   b.useEffect(() => {
@@ -8590,8 +8869,13 @@ export function FormBuilderPage() {
         try {
           const A = await restFetch("/nexulesuite_/v1/forms"),
             k = (L = (X = A == null ? void 0 : A.data) == null ? void 0 : X.payload) == null ? void 0 : L.forms;
-          _ && Array.isArray(k) && u(k.map(normalizeForm));
-        } catch {
+          if (!Array.isArray(k)) throw new Error("");
+          if (!_) return;
+          nlsLast.current = A.data.payload.lastFormNumber || 0;
+          const Z = k.map(normalizeForm);
+          (u(Z), nlsSetStored({ value: Z }));
+        } catch (A) {
+          _ && nlsSetLoadErr(loadErrorText(A, "forms"));
         } finally {
           _ && I(!1);
         }
@@ -8609,32 +8893,42 @@ export function FormBuilderPage() {
     pe = async (_ = d) => {
       (M(!0), F(""));
       try {
-        (await restFetch("/nexulesuite_/v1/forms", {
-          method: "POST",
-          body: JSON.stringify({
-            payload: {
-              forms: _,
-            },
+        const r = await restFetch("/nexulesuite_/v1/forms", {
+            method: "POST",
+            body: JSON.stringify({
+              payload: {
+                forms: _,
+              },
+            }),
           }),
-        }),
-          z(!0));
+          kept = (r.data && r.data.payload) || {};
+        nlsLast.current = kept.lastFormNumber || nlsLast.current;
+        // The server keeps http(s) addresses only; one it dropped stays on screen as not saved.
+        const lost = _.filter(
+          (f) =>
+            (f.crmWebhookUrl || "").trim() && !((kept.forms || []).find((g) => g.id === f.id) || { crmWebhookUrl: 1 }).crmWebhookUrl,
+        );
+        nlsSetStored({ value: lost.length ? _.map((f) => (lost.includes(f) ? { ...f, crmWebhookUrl: "" } : f)) : _ });
+        lost.length
+          ? F(
+              `Everything was saved except the webhook address of ${lost.map((f) => `“${f.name}”`).join(", ")}: it has to be a full http:// or https:// address.`,
+            )
+          : z(!0);
       } catch (X) {
         F((X == null ? void 0 : X.message) || "Save failed.");
       } finally {
         M(!1);
       }
     },
-    me = async (_, X) => {
-      const L = d.map((A) =>
-        A.id === _
-          ? {
-              ...A,
-              published: X,
-            }
-          : A,
-      );
-      (u(L), await pe(L));
-    };
+    // One-click changes are stored at once, but on top of the saved forms: other edits stay unsaved.
+    nlsStoreNow = async (_) => {
+      u((X) => X.map(_));
+      const X = nlsStored ? nlsStored.value : [],
+        L = X.map(_);
+      nlsStored && L.some((A, k) => A !== X[k]) && (await pe(L));
+    },
+    me = (_, X) => nlsStoreNow((L) => (L.id === _ ? { ...L, published: X } : L));
+  const nlsDirty = useUnsaved(d, W, nlsStored);
   return e.jsxs(PageFrame, {
     title: "Form Builder",
     subtitle: "Build multi-step forms and copy shortcodes",
@@ -8656,9 +8950,11 @@ export function FormBuilderPage() {
       ],
     }),
     footer: e.jsx(StickyFooter, {
+      status: "Ready",
+      dirty: nlsDirty,
       actions: e.jsxs("button", {
         type: "button",
-        disabled: P,
+        disabled: P || W || !!nlsLoadErr,
         onClick: () => pe(),
         className: "nls-btn nls-btn--primary",
         children: [
@@ -8687,6 +8983,9 @@ export function FormBuilderPage() {
           e.jsxs("div", {
             className: "nls-stack nls-stack--tight",
             children: [
+              nlsLoadErr
+                ? e.jsx("div", { className: "nls-notice nls-notice--danger", role: "alert", children: nlsLoadErr })
+                : null,
               W &&
                 e.jsxs("div", {
                   className: "nls-loading",
@@ -8722,7 +9021,7 @@ export function FormBuilderPage() {
                       onDuplicate: (X) => {
                         const L = d.find((k) => k.id === X);
                         if (!L) return;
-                        const A = Jd(d);
+                        const A = Jd(d, nlsLast.current);
                         (u((k) => [
                           ...k,
                           {
@@ -8745,18 +9044,24 @@ export function FormBuilderPage() {
                               : k,
                           ),
                         ),
-                      onImportForm: (X, L) => {
+                      onImportForm: async (X, L) => {
                         const A = normalizeForm({
                             ...L,
                             id: X,
                           }),
-                          re = d.map((Y) => (Y.id === X ? A : Y));
-                        (u(re), h(X), w(null), pe(re));
+                          re = d.find((Y) => Y.id === X);
+                        if (
+                          !(await confirmDialog({
+                            title: `Replace “${(re && re.name) || "this form"}”?`,
+                            message: `Its fields, styling and messages are replaced by “${A.name}” from the file, and the change is saved right away.`,
+                            confirmLabel: "Replace form",
+                          }))
+                        )
+                          return;
+                        (h(X), w(null), await nlsStoreNow((Y) => (Y.id === X ? A : Y)));
                       },
                       onApplyToAllForms: (X) => {
-                        const re = d.map((Y) => nlsApplyStylingToForm(Y, X));
-                        u(re);
-                        pe(re);
+                        nlsStoreNow((Y) => nlsApplyStylingToForm(Y, X));
                       },
                       onPublishPersist: me,
                       onTabChange: y,

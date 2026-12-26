@@ -432,12 +432,20 @@ final class Llm_Client {
 
 		switch ( (string) $p['family'] ) {
 			case 'anthropic':
-				return self::chat_anthropic( $p, $api_key, $args );
+				$reply = self::chat_anthropic( $p, $api_key, $args );
+				break;
 			case 'gemini':
-				return self::chat_gemini( $p, $api_key, $args );
+				$reply = self::chat_gemini( $p, $api_key, $args );
+				break;
 			default:
-				return self::chat_openai( $p, $api_key, $args );
+				$reply = self::chat_openai( $p, $api_key, $args );
 		}
+
+		if ( ! is_wp_error( $reply ) && '' === trim( (string) ( $reply['text'] ?? '' ) ) ) {
+			return new \WP_Error( 'nexulesuite_llm_noanswer', __( 'The AI provider returned an empty answer.', 'nexus-lead-suite' ), array( 'status' => 502 ) );
+		}
+
+		return $reply;
 	}
 
 	/**
@@ -944,7 +952,11 @@ final class Llm_Client {
 			return new \WP_Error( 'nexulesuite_llm_http', self::redact( $msg ), array( 'status' => $code > 0 ? $code : 502 ) );
 		}
 
-		return is_array( $json ) ? $json : array();
+		if ( ! is_array( $json ) || empty( $json ) ) {
+			return new \WP_Error( 'nexulesuite_llm_badreply', __( 'The AI provider returned an unreadable response.', 'nexus-lead-suite' ), array( 'status' => 502 ) );
+		}
+
+		return $json;
 	}
 
 	/**

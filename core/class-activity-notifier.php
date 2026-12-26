@@ -59,6 +59,37 @@ final class Activity_Notifier {
 	}
 
 	/**
+	 * Counts one notification and says whether it may be sent.
+	 *
+	 * Clicks come from the public site, so without a ceiling anyone could fill the
+	 * inbox: 5 a minute per visitor and 120 an hour for the whole site. The activity
+	 * itself is always recorded.
+	 *
+	 * @return bool
+	 */
+	public static function within_limits(): bool {
+		$ip     = isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( (string) $_SERVER['REMOTE_ADDR'] ) ) : '';
+		$now    = time();
+		$limits = array(
+			'nexulesuite_ntf_' . md5( $ip ) => array( 5, MINUTE_IN_SECONDS ),
+			'nexulesuite_ntf_all'           => array( 120, HOUR_IN_SECONDS ),
+		);
+		foreach ( $limits as $key => $rule ) {
+			$state = get_transient( $key );
+			if ( ! is_array( $state ) || ! isset( $state['n'], $state['t'] ) || $now - (int) $state['t'] >= $rule[1] ) {
+				$state = array( 'n' => 0, 't' => $now );
+			}
+			if ( (int) $state['n'] >= $rule[0] ) {
+				return false;
+			}
+			$state['n'] = (int) $state['n'] + 1;
+			set_transient( $key, $state, max( 1, (int) $state['t'] + $rule[1] - $now ) );
+		}
+
+		return true;
+	}
+
+	/**
 	 * Sends notification email for an activity event.
 	 *
 	 * @param string               $event_type Event slug.
@@ -95,8 +126,10 @@ final class Activity_Notifier {
 			return false;
 		}
 
+		// The page address comes from the visitor's browser: only quote this site's own pages.
+		$page_url  = (string) wp_validate_redirect( Activities_Store::redact_url( $page_url ), '' );
 		$context   = self::build_merge_context( $event_type, $target_key, $page_url, $meta );
-		$site_name = (string) get_bloginfo( 'name' );
+		$site_name = wp_specialchars_decode( (string) get_bloginfo( 'name' ), ENT_QUOTES );
 		$sent      = false;
 
 		try {
@@ -106,7 +139,7 @@ final class Activity_Notifier {
 				if ( '' === trim( $subject ) ) {
 					$subject = sprintf( '[%s] %s', $site_name, $context['purpose'] );
 				}
-				$subject   = self::apply_activity_merge_tags( $subject, $context );
+				$subject   = wp_specialchars_decode( self::apply_activity_merge_tags( $subject, $context ), ENT_QUOTES );
 				$html_body = self::apply_activity_merge_tags( $html_body, $context );
 				$headers   = array(
 					'MIME-Version: 1.0',
@@ -194,8 +227,8 @@ final class Activity_Notifier {
 	 * @return string
 	 */
 	private static function apply_activity_merge_tags( string $text, array $context ): string {
-		$site_name = wp_strip_all_tags( (string) get_bloginfo( 'name' ) );
-		$ts        = wp_date( 'M j, Y g:i A', current_time( 'timestamp' ) );
+		$site_name = wp_strip_all_tags( wp_specialchars_decode( (string) get_bloginfo( 'name' ), ENT_QUOTES ) );
+		$ts        = wp_date( 'M j, Y g:i A' );
 		$dash      = '—';
 		$home      = home_url( '/' );
 		$page      = '' !== $context['page_url'] ? $context['page_url'] : $home;

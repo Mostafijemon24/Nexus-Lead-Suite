@@ -6,11 +6,14 @@ import {
   AdminErrorBoundary,
   AdminHeader,
   AdminSidebar,
+  ConfirmHost,
   DEFAULT_ROUTE,
   Em,
   NAV_GROUPS,
   Ti,
   Tm,
+  confirmLeave,
+  forgetRevisions,
   nlsNavLeaves,
 } from "../shared/common.js";
 import { ActivitiesPage } from "../pages/ActivitiesPage.js";
@@ -65,13 +68,35 @@ const ROUTE_COMPONENTS = {
   accessibility: AccessibilityPage,
   settings: SettingsPage,
 };
+/* WordPress prints the tab title and the current menu item once; moving between screens has to keep them true. */
+function showPlace(route) {
+  const { adminTitles: titles = {}, adminPages: pages = {} } = window.nexulesuite_Admin || {};
+  if (titles[route]) {
+    const end = document.title.indexOf(" ‹ ");
+    document.title = titles[route] + (end < 0 ? "" : document.title.slice(end));
+  }
+  const slug = (u) => new URL(u, window.location.href).searchParams.get("page"),
+    links = Array.from(document.querySelectorAll("#adminmenu .toplevel_page_nexus-lead-suite .wp-submenu a")),
+    find = (r) => links.find((l) => pages[r] && slug(l.href) === slug(pages[r]));
+  const here = find(route) || (/^form-/.test(route) ? links.find((l) => slug(l.href) === "nexus-lead-suite") : null);
+  if (!here) return;
+  links.forEach((l) => {
+    const on = l === here;
+    (l.classList.toggle("current", on), l.parentElement.classList.toggle("current", on));
+    on ? l.setAttribute("aria-current", "page") : l.removeAttribute("aria-current");
+  });
+}
 function App() {
   var u;
   const [a, o] = b.useState(
       ((u = window == null ? void 0 : window.nexulesuite_Admin) == null ? void 0 : u.initialRoute) || DEFAULT_ROUTE,
     ),
-    i = b.useCallback((p) => {
+    nlsRoute = b.useRef(a),
+    i = b.useCallback(async (p) => {
       var x, f;
+      if (p !== nlsRoute.current && !(await confirmLeave())) return;
+      p !== nlsRoute.current && forgetRevisions();
+      nlsRoute.current = p;
       o(p);
       const h =
         (f = (x = window == null ? void 0 : window.nexulesuite_Admin) == null ? void 0 : x.adminPages) == null
@@ -80,20 +105,27 @@ function App() {
       typeof history < "u" && h && history.pushState(null, "", h);
     }, []);
   (b.useEffect(() => {
-    function p() {
+    async function p() {
       var f;
       const h = (f = window == null ? void 0 : window.nexulesuite_Admin) == null ? void 0 : f.adminPages;
       if (!h) return;
-      const x = window.location.href;
-      for (const S in h)
-        if (h[S] === x) {
-          o(S);
-          break;
-        }
+      // Compare the page slug: the address can carry more parameters, and the plugin's own top-level slug is Forms.
+      const slug = (u) => new URL(u, window.location.href).searchParams.get("page"),
+        x = slug(window.location.href),
+        S = Object.keys(h).find((k) => slug(h[k]) === x) || DEFAULT_ROUTE;
+      if (S === nlsRoute.current) return;
+      if (!(await confirmLeave())) {
+        history.pushState(null, "", h[nlsRoute.current]);
+        return;
+      }
+      forgetRevisions();
+      nlsRoute.current = S;
+      o(S);
     }
     return (window.addEventListener("popstate", p), () => window.removeEventListener("popstate", p));
   }, []),
     b.useEffect(() => Fm(useNexusCommands(), i), [i]));
+  b.useEffect(() => showPlace(a), [a]);
   const d = ROUTE_COMPONENTS[a] || null;
   return e.jsx(AdminErrorBoundary, {
     children: e.jsxs("div", {
@@ -139,6 +171,7 @@ function App() {
             }),
           ],
         }),
+        e.jsx(ConfirmHost, {}),
       ],
     }),
   });

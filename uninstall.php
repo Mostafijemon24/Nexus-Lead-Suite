@@ -50,9 +50,9 @@ function nexulesuite_uninstall_option_keys(): array {
 }
 
 /**
- * Whether this uninstall should delete all plugin data.
+ * Whether this uninstall should delete the plugin data of the current site.
  *
- * For multisite, if any site has opted in, all sites are cleaned (tables use DROP IF EXISTS).
+ * On a network, the main site's choice covers every site; any other site decides for itself.
  *
  * @return bool
  */
@@ -60,32 +60,11 @@ function nexulesuite_uninstall_should_erase_data(): bool {
 	if ( defined( 'nexulesuite_UNINSTALL_DELETE_DATA' ) && nexulesuite_UNINSTALL_DELETE_DATA ) {
 		return true;
 	}
-
-	if ( ! is_multisite() ) {
-		return get_option( 'nexulesuite_erase_on_uninstall' ) === '1';
+	if ( get_option( 'nexulesuite_erase_on_uninstall' ) === '1' ) {
+		return true;
 	}
 
-	$site_ids = get_sites(
-		array(
-			'fields' => 'ids',
-			'number' => 0,
-		)
-	);
-
-	if ( ! is_array( $site_ids ) ) {
-		return false;
-	}
-
-	foreach ( $site_ids as $site_id ) {
-		switch_to_blog( (int) $site_id );
-		$erase = get_option( 'nexulesuite_erase_on_uninstall' ) === '1';
-		restore_current_blog();
-		if ( $erase ) {
-			return true;
-		}
-	}
-
-	return false;
+	return is_multisite() && get_blog_option( get_main_site_id(), 'nexulesuite_erase_on_uninstall' ) === '1';
 }
 
 /**
@@ -116,6 +95,9 @@ function nexulesuite_uninstall_delete_site_data(): void {
 		delete_option( $key );
 	}
 
+	// Per-page Visual Editor changes. Media restored from a backup stays in the Media Library.
+	delete_post_meta_by_key( '_nexulesuite_ve_dom_patches' );
+
 	// Generated report PDFs live outside the database.
 	$nexulesuite_uploads = wp_upload_dir();
 	if ( ! empty( $nexulesuite_uploads['basedir'] ) ) {
@@ -124,6 +106,16 @@ function nexulesuite_uninstall_delete_site_data(): void {
 		if ( is_array( $nexulesuite_pdfs ) ) {
 			foreach ( $nexulesuite_pdfs as $nexulesuite_pdf ) {
 				wp_delete_file( $nexulesuite_pdf );
+			}
+		}
+	}
+
+	// Files visitors sent with a form: random names without an extension.
+	if ( ! empty( $nexulesuite_uploads['basedir'] ) ) {
+		$nexulesuite_files_dir = trailingslashit( (string) $nexulesuite_uploads['basedir'] ) . 'nexulesuite-form-files';
+		foreach ( is_dir( $nexulesuite_files_dir ) ? (array) scandir( $nexulesuite_files_dir ) : array() as $nexulesuite_file ) {
+			if ( 1 === preg_match( '/^([0-9a-f]{32}|\.htaccess|index\.php)$/D', (string) $nexulesuite_file ) ) {
+				wp_delete_file( trailingslashit( $nexulesuite_files_dir ) . $nexulesuite_file );
 			}
 		}
 	}
@@ -145,12 +137,10 @@ function nexulesuite_uninstall_delete_site_data(): void {
 	);
 }
 
-if ( ! nexulesuite_uninstall_should_erase_data() ) {
-	return;
-}
-
 if ( ! is_multisite() ) {
-	nexulesuite_uninstall_delete_site_data();
+	if ( nexulesuite_uninstall_should_erase_data() ) {
+		nexulesuite_uninstall_delete_site_data();
+	}
 	return;
 }
 
@@ -161,10 +151,18 @@ $nexulesuite_site_ids = get_sites(
 	)
 );
 
-if ( is_array( $nexulesuite_site_ids ) ) {
-	foreach ( $nexulesuite_site_ids as $nexulesuite_site_id ) {
-		switch_to_blog( (int) $nexulesuite_site_id );
-		nexulesuite_uninstall_delete_site_data();
-		restore_current_blog();
+// Decide for every site first: erasing the main site also removes its choice.
+$nexulesuite_erase_ids = array();
+foreach ( (array) $nexulesuite_site_ids as $nexulesuite_site_id ) {
+	switch_to_blog( (int) $nexulesuite_site_id );
+	if ( nexulesuite_uninstall_should_erase_data() ) {
+		$nexulesuite_erase_ids[] = (int) $nexulesuite_site_id;
 	}
+	restore_current_blog();
+}
+
+foreach ( $nexulesuite_erase_ids as $nexulesuite_site_id ) {
+	switch_to_blog( $nexulesuite_site_id );
+	nexulesuite_uninstall_delete_site_data();
+	restore_current_blog();
 }

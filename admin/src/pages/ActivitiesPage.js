@@ -17,6 +17,7 @@ import {
 import {
   ICON_OPTIONS,
   ModalShell,
+  confirmDialog,
   PageFrame,
   ResultModal,
   StickyFooter,
@@ -52,6 +53,7 @@ function AiLogsPanel() {
     [u, p] = b.useState(null),
     [h, x] = b.useState(!1),
     [f, S] = b.useState([]),
+    [nlsTotal, nlsSetTotal] = b.useState(0),
     [y, P] = b.useState(""),
     [M, T] = b.useState(""),
     [F, V] = b.useState(""),
@@ -66,7 +68,7 @@ function AiLogsPanel() {
         const C = new URLSearchParams();
         (y && C.set("dateFrom", y), M && C.set("dateTo", M), F && C.set("search", F));
         const j = await (await fetch(`${a}${jn}/ai/logs?${C}`, { headers: { "X-WP-Nonce": o } })).json();
-        j && j.success && (p(j.data.stats), x(!!j.data.loggingEnabled), S(j.data.conversations || []));
+        j && j.success && (p(j.data.stats), x(!!j.data.loggingEnabled), S(j.data.conversations || []), nlsSetTotal(j.data.total || 0));
       } catch {
       } finally {
         d(!1);
@@ -89,7 +91,12 @@ function AiLogsPanel() {
       }
     },
     I = async () => {
-      if (window.confirm("Permanently delete ALL stored chat transcripts? This cannot be undone."))
+      if (
+        await confirmDialog({
+          title: "Delete all chat transcripts?",
+          message: "Every stored transcript is deleted. This cannot be undone.",
+        })
+      )
         try {
           (await fetch(`${a}${jn}/ai/logs/clear`, { method: "POST", headers: { "X-WP-Nonce": o } }), U(null), H());
         } catch {}
@@ -281,7 +288,10 @@ function AiLogsPanel() {
                 className: "nls-card__header",
                 children: e.jsxs("div", {
                   className: "nls-card__title",
-                  children: ["Conversations ", f.length ? `(${f.length})` : ""],
+                  children: [
+                    "Conversations ",
+                    nlsTotal > f.length ? `(newest ${f.length} of ${nlsTotal})` : f.length ? `(${f.length})` : "",
+                  ],
                 }),
               }),
               e.jsx("div", {
@@ -425,10 +435,6 @@ const Qm = [
     {
       id: "calls",
       label: "Calls",
-    },
-    {
-      id: "consultations",
-      label: "Consultations",
     },
     {
       id: "interactions",
@@ -833,22 +839,24 @@ function ActivitiesReportModal({ open: a, onClose: o, filters: i }) {
 }
 function nlsVeToggle() {
   const [a, o] = b.useState(!1),
-    [i, d] = b.useState(!1);
+    [i, d] = b.useState(!1),
+    nlsTouched = b.useRef(!1);
   b.useEffect(() => {
-    var u;
-    try {
-      o(((u = window == null ? void 0 : window.localStorage) == null ? void 0 : u.getItem("nexus_ls_ve")) === "1");
-    } catch {}
+    // The editor follows this browser's cookie, which scripts cannot read; the server can.
+    let live = !0;
+    restFetch("/nexulesuite_/v1/visual-editor/toggle")
+      .then((r) => live && !nlsTouched.current && o(!!(r.data && r.data.enabled)))
+      .catch(() => {});
+    return () => {
+      live = !1;
+    };
   }, []);
   const p = async () => {
-    var h, x, f;
     if (i) return;
+    nlsTouched.current = !0;
     d(!0);
     const u = !a;
     o(u);
-    try {
-      (h = window == null ? void 0 : window.localStorage) == null || h.setItem("nexus_ls_ve", u ? "1" : "0");
-    } catch {}
     try {
       await restFetch("/nexulesuite_/v1/visual-editor/toggle", {
         method: "POST",
@@ -856,9 +864,6 @@ function nlsVeToggle() {
       });
     } catch {
       o(!u);
-      try {
-        (x = window == null ? void 0 : window.localStorage) == null || x.setItem("nexus_ls_ve", u ? "0" : "1");
-      } catch {}
     } finally {
       d(!1);
     }
@@ -893,6 +898,9 @@ export function ActivitiesPage() {
     [w, N] = b.useState(!1),
     [H, W] = b.useState(!1),
     [I, C] = b.useState(!0),
+    [nlsTotal, nlsSetTotal] = b.useState(0),
+    [nlsOlder, nlsSetOlder] = b.useState(!1),
+    nlsQuery = b.useRef(""),
     [J, j] = b.useState({ open: !1, variant: "success", title: "", message: "" }),
     nlsSearchId = b.useId(),
     nlsFromId = b.useId(),
@@ -911,8 +919,9 @@ export function ActivitiesPage() {
           (T(!0), V(""));
           try {
             const { restUrl: pe, nonce: me } = getAdminConfigWithTitle(),
-              B = new URLSearchParams({ tab: a, dateFrom: h, dateTo: f, search: u }),
-              ee = await fetch(`${pe}nexulesuite_/v1/reports/activities/list?${B}`, {
+              B = new URLSearchParams({ tab: a, dateFrom: h, dateTo: f, search: u });
+            nlsQuery.current = String(B);
+            const               ee = await fetch(`${pe}nexulesuite_/v1/reports/activities/list?${B}`, {
                 headers: { "X-WP-Nonce": me },
                 credentials: "same-origin",
               }),
@@ -928,6 +937,7 @@ export function ActivitiesPage() {
               return;
             }
             P(Array.isArray((te = _ == null ? void 0 : _.data) == null ? void 0 : te.rows) ? _.data.rows : []);
+            nlsSetTotal((_.data && _.data.total) || 0);
           } catch {
             O || (P([]), V("Could not load activities."));
           } finally {
@@ -939,8 +949,32 @@ export function ActivitiesPage() {
         }
       );
     }, [a, h, f, u]));
+  const nlsLoadOlder = async () => {
+    const query = nlsQuery.current;
+    nlsSetOlder(!0);
+    try {
+      const r = await restFetch(`/nexulesuite_/v1/reports/activities/list?${query}&offset=${y.length}`);
+      // The filters may have changed while this was on its way.
+      if (query !== nlsQuery.current) return;
+      P((cur) => {
+        const seen = new Set(cur.map((x) => x.id));
+        return [...cur, ...((r.data && r.data.rows) || []).filter((x) => !seen.has(x.id))];
+      });
+    } catch (err) {
+      j({ open: !0, variant: "error", title: "Error!", message: (err && err.message) || "Could not load activities." });
+    } finally {
+      nlsSetOlder(!1);
+    }
+  };
   const le = async () => {
-      if (!(z || !window.confirm("Clear all activities? This cannot be undone."))) {
+      if (
+        !z &&
+        (await confirmDialog({
+          title: "Clear all activities?",
+          message: "Every recorded activity is deleted. This cannot be undone.",
+          confirmLabel: "Clear all",
+        }))
+      ) {
         U(!0);
         try {
           const { restUrl: O, nonce: te } = getAdminConfigWithTitle(),
@@ -958,7 +992,7 @@ export function ActivitiesPage() {
             j({ open: !0, variant: "error", title: "Error!", message: B });
             return;
           }
-          (P([]), j({ open: !0, variant: "success", title: "Success!", message: "All activities have been cleared." }));
+          (P([]), nlsSetTotal(0), j({ open: !0, variant: "success", title: "Success!", message: "All activities have been cleared." }));
         } catch {
           j({ open: !0, variant: "error", title: "Error!", message: "Could not clear activities." });
         } finally {
@@ -1216,9 +1250,7 @@ export function ActivitiesPage() {
                                               ? "blue"
                                               : te === "calls"
                                                 ? "green"
-                                                : te === "consultations"
-                                                  ? "purple"
-                                                  : "amber",
+                                                : "amber",
                                           me = tx(O),
                                           B = me == null ? "slate" : me === !0 || me === 1 ? "green" : "red";
                                         return e.jsxs(
@@ -1232,6 +1264,7 @@ export function ActivitiesPage() {
                                                       href: O.pageUrl,
                                                       target: "_blank",
                                                       rel: "noopener noreferrer",
+                                                      title: O.pageUrl,
                                                       className: "nls-link nexulesuite_act-link",
                                                       children: [
                                                         e.jsx("span", { className: "truncate", children: O.pageUrl }),
@@ -1272,6 +1305,25 @@ export function ActivitiesPage() {
                         ],
                       }),
                     }),
+                    nlsTotal > y.length && y.length
+                      ? e.jsxs("div", {
+                          className: "nls-between nexulesuite_act-more",
+                          children: [
+                            e.jsx("span", {
+                              className: "nls-muted nls-text-xs",
+                              role: "status",
+                              children: `Showing the newest ${y.length} of ${nlsTotal} activities.`,
+                            }),
+                            e.jsx("button", {
+                              type: "button",
+                              onClick: nlsLoadOlder,
+                              disabled: nlsOlder || M,
+                              className: "nls-btn nls-btn--secondary nls-btn--sm",
+                              children: nlsOlder ? "Loading…" : "Load older",
+                            }),
+                          ],
+                        })
+                      : null,
                   ],
                 }),
             ],

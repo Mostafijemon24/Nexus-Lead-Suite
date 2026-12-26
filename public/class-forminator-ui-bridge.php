@@ -83,13 +83,12 @@ final class Forminator_UI_Bridge {
 
 		$handles_chain = array();
 
+		// forminator-forms and forminator-ui (2 MB together) repeat these and the design file below, or style polls and quizzes.
 		$core_styles = array(
 			'nexulesuite_fui-base'   => 'css/forminator-base.min.css',
 			'nexulesuite_fui-global' => 'css/forminator-global.min.css',
 			'nexulesuite_fui-grid'   => 'css/forminator-grid.min.css',
-			'nexulesuite_fui-forms'  => 'css/forminator-forms.min.css',
 			'nexulesuite_fui-icons'  => 'css/forminator-icons.min.css',
-			'nexulesuite_fui-shell'  => 'css/forminator-ui.min.css',
 		);
 
 		foreach ( $core_styles as $handle => $rel ) {

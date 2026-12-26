@@ -27,14 +27,24 @@ final class Activator {
 	/**
 	 * Current database schema version (increment when tables change).
 	 */
-	public const SCHEMA_VERSION = '1.3.0';
+	public const SCHEMA_VERSION = '1.3.4';
 
 	/**
 	 * Runs on plugin activation.
 	 *
+	 * @param bool $network_wide Whether a multisite network activates the plugin for every site.
 	 * @return void
 	 */
-	public static function activate(): void {
+	public static function activate( $network_wide = false ): void {
+		if ( is_multisite() && $network_wide && ! wp_is_large_network() ) {
+			$current = get_current_blog_id();
+			foreach ( get_sites( array( 'fields' => 'ids', 'number' => 0 ) ) as $site_id ) {
+				if ( (int) $site_id !== $current ) {
+					self::activate_other_site( (int) $site_id );
+				}
+			}
+		}
+
 		self::install_tables();
 		update_option( self::SCHEMA_VERSION_OPTION, self::SCHEMA_VERSION, false );
 
@@ -47,6 +57,23 @@ final class Activator {
 
 		require_once nexulesuite_PLUGIN_DIR . 'public/class-client-access.php';
 		\nexulesuite_\Frontend\Client_Access::activation_flush_rewrite_rules();
+	}
+
+	/**
+	 * Prepares one site of a network that is not the current one.
+	 *
+	 * Rewrite rules cannot be flushed for a switched site; removing the marker makes that
+	 * site rebuild them on its next page load. Cron events are scheduled there on init.
+	 *
+	 * @param int $site_id Site ID.
+	 * @return void
+	 */
+	public static function activate_other_site( int $site_id ): void {
+		switch_to_blog( $site_id );
+		self::install_tables();
+		update_option( self::SCHEMA_VERSION_OPTION, self::SCHEMA_VERSION, false );
+		delete_option( 'nexulesuite_ca_rw_ok' );
+		restore_current_blog();
 	}
 
 	/**
@@ -155,6 +182,29 @@ final class Activator {
 		}
 
 		self::install_tables();
+		self::encrypt_captcha_secrets();
 		update_option( self::SCHEMA_VERSION_OPTION, self::SCHEMA_VERSION, false );
+	}
+
+	/**
+	 * Encrypts captcha secrets that an earlier version, or a backup made by one, stored as plain text.
+	 *
+	 * @return void
+	 */
+	public static function encrypt_captcha_secrets(): void {
+		require_once nexulesuite_PLUGIN_DIR . 'core/class-mailer.php';
+
+		foreach ( array( 'nexulesuite_recaptcha_keys_v0', 'nexulesuite_turnstile_keys_v0' ) as $key ) {
+			$opt   = get_option( $key, array() );
+			$plain = is_array( $opt ) && isset( $opt['secretKey'] ) ? trim( (string) $opt['secretKey'] ) : '';
+			// A value that decrypts to something else, or to nothing, is encrypted already.
+			if ( '' === $plain || \nexulesuite_\Mailer::decrypt_secret( $plain ) !== $plain ) {
+				continue;
+			}
+			$opt['secretKey'] = \nexulesuite_\Mailer::encrypt_secret( $plain );
+			if ( \nexulesuite_\Mailer::decrypt_secret( $opt['secretKey'] ) === $plain ) {
+				update_option( $key, $opt, false );
+			}
+		}
 	}
 }

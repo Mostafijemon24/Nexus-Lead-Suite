@@ -96,7 +96,7 @@
 		// Only exclude clicks inside plugin chrome — not page content VE may have patched
 		// (e.g. data-nexulesuite_ve-wrap on visitor-facing link wrappers).
 		return !! target.closest(
-			'#wpadminbar, #nexulesuite_ve-root, .nexulesuite_ve, .nexulesuite_ve-successBackdrop, .nexulesuite_popup-overlay, .nexulesuite_chat-widget'
+			'.nexulesuite_st-form button, #wpadminbar, #nexulesuite_ve-root, .nexulesuite_ve, .nexulesuite_ve-successBackdrop, .nexulesuite_popup-overlay, .nexulesuite_chat-widget'
 		);
 	}
 

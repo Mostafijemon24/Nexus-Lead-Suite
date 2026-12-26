@@ -84,11 +84,154 @@ final class Rest_Api {
 	}
 
 	/**
+	 * Settings that a screen loads whole and saves whole, by the route that does it.
+	 * With two tabs open the later save used to wipe out the earlier one without a word.
+	 */
+	private const REVISION_ROUTES = array(
+		'/forms'                           => array( 'forms' ),
+		'/popups'                          => array( 'popups' ),
+		'/menu-items'                      => array( 'menu' ),
+		'/emails/templates'                => array( 'emails' ),
+		'/settings/general'                => array( 'general' ),
+		'/ai/faq'                          => array( 'faq' ),
+		'/settings/accessibility-language' => array( 'a11y' ),
+		'/smtp/settings'                   => array( 'smtp' ),
+	);
+
+	/** Keys of the general option that only `/ai/faq` and `/ai/autogen/apply` write. */
+	private const AI_FAQ_KEYS = array( 'aiLogChats', 'aiFaqEnabled', 'aiFaqFlows', 'aiActions', 'aiDisclaimer', 'aiTriggerLabel', 'aiLeadEnabled', 'aiLeadOffer', 'aiLeadRecipient', 'aiWooCards', 'aiExtraUrls', 'aiContactShortcode', 'aiExamples' );
+
+	/**
+	 * Revisions as they were before the current request ran.
+	 *
+	 * @var array<string,string>
+	 */
+	private $revisions_before = array();
+
+	/**
+	 * Short fingerprints of the stored settings.
+	 *
+	 * @return array<string,string>
+	 */
+	private function settings_revisions(): array {
+		$raw = array();
+		foreach (
+			array(
+				'forms'      => self::FORMS_OPTION_KEY,
+				'popups'     => self::POPUPS_OPTION_KEY,
+				'menu'       => self::MENU_ITEMS_OPTION_KEY,
+				'emails'     => self::EMAIL_TEMPLATES_OPTION_KEY,
+				'general'    => self::GENERAL_SETTINGS_OPTION_KEY,
+				'a11y'       => 'nexulesuite_a11y_lang_v1',
+				'smtp'       => 'nexulesuite_smtp_settings',
+			) as $name => $option
+		) {
+			$value = get_option( $option, '' );
+			if ( 'smtp' === $name && is_array( $value ) ) {
+				// Renewed in the background whenever mail is sent.
+				unset( $value['oauth_access_token'], $value['oauth_expires'], $value['oauth_refresh_token'] );
+			}
+			$raw[ $name ] = $value;
+		}
+
+		// "FAQ & Buttons" saves its own part of the general option, and the accessibility page the chat switch.
+		$general        = is_array( $raw['general'] ) ? $raw['general'] : array();
+		$faq            = array_flip( self::AI_FAQ_KEYS );
+		$raw['general'] = array_diff_key( $general, $faq );
+		$raw['faq']     = array_intersect_key( $general, $faq );
+		$raw['a11y']    = array( $raw['a11y'], ! empty( $general['enableLivechat'] ) );
+
+		return array_map(
+			static function ( $value ): string {
+				return substr( md5( (string) maybe_serialize( $value ) ), 0, 12 );
+			},
+			$raw
+		);
+	}
+
+	/**
+	 * Refuses a save that starts from settings somebody changed in the meantime.
+	 *
+	 * The admin screens send what they loaded in `X-NLS-Revisions`; other callers do not, and
+	 * are not affected.
+	 *
+	 * @param mixed            $response Response so far.
+	 * @param array            $handler  Route handler.
+	 * @param \WP_REST_Request $request  Request.
+	 * @return mixed
+	 */
+	public function stop_stale_save( $response, $handler, $request ) {
+		$route = (string) $request->get_route();
+		if ( 0 !== strpos( $route, '/nexulesuite_/v1/' ) || ! $this->can_manage_settings() ) {
+			return $response;
+		}
+
+		$this->revisions_before = $this->settings_revisions();
+		$names                  = self::REVISION_ROUTES[ substr( $route, strlen( '/nexulesuite_/v1' ) ) ] ?? array();
+		$sent                   = (string) $request->get_header( 'x_nls_revisions' );
+		if ( is_wp_error( $response ) || 'GET' === $request->get_method() || '' === $sent || empty( $names ) ) {
+			return $response;
+		}
+
+		foreach ( explode( ',', $sent ) as $pair ) {
+			$parts = explode( ':', $pair );
+			if ( 2 === count( $parts ) && in_array( $parts[0], $names, true ) && $parts[1] !== $this->revisions_before[ $parts[0] ] ) {
+				return new \WP_Error(
+					'nexulesuite_changed_elsewhere',
+					__( 'These settings were changed in another tab or by someone else after you opened this page. Your changes were not saved. Reload the page to see the current version.', 'nexus-lead-suite' ),
+					array( 'status' => 409 )
+				);
+			}
+		}
+
+		return $response;
+	}
+
+	/**
+	 * Tells the admin screens which revision they now hold.
+	 *
+	 * `name:rev` is what a page just loaded; `name:old:new` is what this request found and left, so
+	 * a tab that did not hold `old` still finds out later that it is behind.
+	 *
+	 * @param mixed            $response Response.
+	 * @param array            $handler  Route handler.
+	 * @param \WP_REST_Request $request  Request.
+	 * @return mixed
+	 */
+	public function report_revisions( $response, $handler, $request ) {
+		$route = (string) $request->get_route();
+		if ( ! $response instanceof \WP_REST_Response || empty( $this->revisions_before ) || 0 !== strpos( $route, '/nexulesuite_/v1/' ) ) {
+			return $response;
+		}
+
+		$now   = $this->settings_revisions();
+		$own   = self::REVISION_ROUTES[ substr( $route, strlen( '/nexulesuite_/v1' ) ) ] ?? array();
+		$out   = array();
+		foreach ( $now as $name => $rev ) {
+			$is_own = in_array( $name, $own, true );
+			if ( $is_own && 'GET' === $request->get_method() ) {
+				$out[] = $name . ':' . $rev;
+			} elseif ( $is_own || $rev !== $this->revisions_before[ $name ] ) {
+				$out[] = $name . ':' . $this->revisions_before[ $name ] . ':' . $rev;
+			}
+		}
+		if ( $out ) {
+			$response->header( 'X-NLS-Revisions', implode( ',', $out ) );
+		}
+		$this->revisions_before = array();
+
+		return $response;
+	}
+
+	/**
 	 * Registers REST routes (placeholder for controllers).
 	 *
 	 * @return void
 	 */
 	public function register_routes(): void {
+		add_filter( 'rest_request_before_callbacks', array( $this, 'stop_stale_save' ), 10, 3 );
+		add_filter( 'rest_request_after_callbacks', array( $this, 'report_revisions' ), 10, 3 );
+
 		register_rest_route(
 			'nexulesuite_/v1',
 			'/render-shortcode',
@@ -785,7 +928,8 @@ final class Rest_Api {
 			array(
 				'methods'             => 'POST',
 				'callback'            => array( $this, 'send_activities_email' ),
-				'permission_callback' => array( $this, 'can_access_reports_rest' ),
+				// Admin only: a share link must never be able to send mail to arbitrary addresses.
+				'permission_callback' => array( $this, 'can_manage_settings' ),
 				'args'                => array(
 					'token'      => array(
 						'type'              => 'string',
@@ -1083,6 +1227,16 @@ final class Rest_Api {
 			'nexulesuite_/v1',
 			'/visual-editor/toggle',
 			array(
+				'methods'             => 'GET',
+				'callback'            => array( $this, 'visual_editor_state' ),
+				'permission_callback' => array( $this, 'can_manage_settings' ),
+			)
+		);
+
+		register_rest_route(
+			'nexulesuite_/v1',
+			'/visual-editor/toggle',
+			array(
 				'methods'             => 'POST',
 				'callback'            => array( $this, 'visual_editor_toggle' ),
 				'permission_callback' => array( $this, 'can_manage_settings' ),
@@ -1154,6 +1308,23 @@ final class Rest_Api {
 
 	/**
 	 * Visual Editor: toggles the frontend overlay via cookie.
+	 *
+	 * @param \WP_REST_Request $request Request.
+	 * @return \WP_REST_Response
+	 */
+	public function visual_editor_state(): \WP_REST_Response {
+		return rest_ensure_response(
+			array(
+				'success' => true,
+				'data'    => array(
+					'enabled' => isset( $_COOKIE['nexulesuite_ve'] ) && '1' === sanitize_text_field( wp_unslash( (string) $_COOKIE['nexulesuite_ve'] ) ),
+				),
+			)
+		);
+	}
+
+	/**
+	 * Turns the Visual Editor on or off for this browser.
 	 *
 	 * @param \WP_REST_Request $request Request.
 	 * @return \WP_REST_Response
@@ -1438,7 +1609,7 @@ final class Rest_Api {
 			'wrap'     => $wrap_with_link ? 1 : 0,
 			't'        => time(),
 		);
-		update_post_meta( $post_id, self::VE_DOM_PATCHES_META_KEY, $patches );
+		update_post_meta( $post_id, self::VE_DOM_PATCHES_META_KEY, wp_slash( $patches ) );
 	}
 
 	/**
@@ -1465,7 +1636,7 @@ final class Rest_Api {
 		if ( array() === $patches ) {
 			delete_post_meta( $post_id, self::VE_DOM_PATCHES_META_KEY );
 		} else {
-			update_post_meta( $post_id, self::VE_DOM_PATCHES_META_KEY, $patches );
+			update_post_meta( $post_id, self::VE_DOM_PATCHES_META_KEY, wp_slash( $patches ) );
 		}
 	}
 
@@ -1656,13 +1827,21 @@ final class Rest_Api {
 			$out .= $doc->saveHTML( $child );
 		}
 
+		// saveHTML() percent-encodes square brackets in URL attributes, which breaks shortcodes there.
+		if ( preg_match_all( '/\s(?:href|src|action)=(["\'])([^"\']*\[[^"\']*)\1/i', $content, $url_attrs ) ) {
+			foreach ( array_unique( $url_attrs[2] ) as $url_attr ) {
+				$out = str_replace( str_replace( array( '[', ']', ' ' ), array( '%5B', '%5D', '%20' ), $url_attr ), $url_attr, $out );
+			}
+		}
+
 		libxml_clear_errors();
 		libxml_use_internal_errors( $libxml_prev );
 
+		// wp_update_post() unslashes its input, so backslashes (block attributes, paths) need slashing first.
 		$updated = wp_update_post(
 			array(
 				'ID'           => $post_id,
-				'post_content' => $out,
+				'post_content' => wp_slash( $out ),
 			),
 			true
 		);
@@ -1733,7 +1912,10 @@ final class Rest_Api {
 			return new \WP_Error( 'invalid_settings', __( 'Invalid settings payload.', 'nexus-lead-suite' ), array( 'status' => 400 ) );
 		}
 
-		$clean = \nexulesuite_\Frontend\Accessibility_Language::sanitize( $input );
+		// Keys the request leaves out keep their saved value.
+		$clean = \nexulesuite_\Frontend\Accessibility_Language::sanitize(
+			array_merge( \nexulesuite_\Frontend\Accessibility_Language::get_settings(), $input )
+		);
 		update_option( \nexulesuite_\Frontend\Accessibility_Language::OPTION_KEY, $clean, false );
 
 		$general = get_option( self::GENERAL_SETTINGS_OPTION_KEY, array() );
@@ -1747,7 +1929,7 @@ final class Rest_Api {
 		}
 
 		/* Keep livechat panel/trigger avatar in sync with dock button image. */
-		if ( ! empty( $clean['liveChatButtonImage'] ) ) {
+		if ( array_key_exists( 'liveChatButtonImage', $input ) ) {
 			$general['chatButtonImage'] = (string) $clean['liveChatButtonImage'];
 		}
 
@@ -1798,11 +1980,11 @@ final class Rest_Api {
 			'chatButtonThirdLink'   => '',
 			'chatAlign'             => 'right',
 			'chatPadding'           => '12',
-			'chatBorderRadius'      => '12',
-			'primaryBtnBg'          => '#2563eb',
+			'chatBorderRadius'      => '8',
+			'primaryBtnBg'          => '#3b3fd8',
 			'primaryBtnText'        => '#ffffff',
 			'chatBubbleBg'          => '#ffffff',
-			'chatOnlineDotColor'    => '#00ff6a',
+			'chatOnlineDotColor'    => '#a5dec8',
 			'chatHoverEffect'       => 'lift',
 			'reportLogo'            => '',
 			'reportLogoPdfMax'      => 400,
@@ -1814,11 +1996,11 @@ final class Rest_Api {
 			'formFieldBorderColor'  => '',
 			'formFieldBorderStyle'  => 'solid',
 			'formFieldBorderWidth'  => 1,
-			'formFieldBorderRadius' => 10,
-			'formFieldFontSize'     => 14,
+			'formFieldBorderRadius' => 8,
+			'formFieldFontSize'     => 16,
 			'formLabelFontSize'     => 13,
-			'formPlaceholderFontSize' => 14,
-			'formFieldGap'          => 16,
+			'formPlaceholderFontSize' => 16,
+			'formFieldGap'          => 18,
 			'submissionWebhookUrl'  => '',
 			'aiEnabled'             => false,
 			'aiConnMode'            => 'direct',
@@ -1847,24 +2029,26 @@ final class Rest_Api {
 		}
 		$merged['chatAlign'] = $this->normalize_livechat_widget_side( (string) ( $merged['chatAlign'] ?? 'right' ) );
 		$merged['formFieldBorderWidth']  = max( 0, min( 100, (int) ( $merged['formFieldBorderWidth'] ?? 1 ) ) );
-		$merged['formFieldBorderRadius'] = max( 0, min( 100, (int) ( $merged['formFieldBorderRadius'] ?? 10 ) ) );
-		$merged['formFieldFontSize']       = max( 10, min( 24, (int) ( $merged['formFieldFontSize'] ?? 14 ) ) );
+		$merged['formFieldBorderRadius'] = max( 0, min( 100, (int) ( $merged['formFieldBorderRadius'] ?? 8 ) ) );
+		$merged['formFieldFontSize']       = max( 10, min( 24, (int) ( $merged['formFieldFontSize'] ?? 16 ) ) );
 		$merged['formLabelFontSize']       = max( 10, min( 22, (int) ( $merged['formLabelFontSize'] ?? 13 ) ) );
-		$merged['formPlaceholderFontSize'] = max( 10, min( 22, (int) ( $merged['formPlaceholderFontSize'] ?? 14 ) ) );
-		$merged['formFieldGap']            = max( 0, min( 100, (int) ( $merged['formFieldGap'] ?? 16 ) ) );
+		$merged['formPlaceholderFontSize'] = max( 10, min( 22, (int) ( $merged['formPlaceholderFontSize'] ?? 16 ) ) );
+		$merged['formFieldGap']            = max( 0, min( 100, (int) ( $merged['formFieldGap'] ?? 18 ) ) );
 		unset( $merged['chatHeaderTagline'], $merged['popupShowDuration'], $merged['popupDisappearTime'] );
 
 		/* AI: never expose a stored API key to the browser — return a boolean instead. */
 		self::ai_load_llm_client();
 		self::ai_load_vector_store();
+		require_once nexulesuite_PLUGIN_DIR . 'core/class-mailer.php';
+		// A key imported from another site cannot be decrypted here, so it does not count as saved.
 		$stored_ai_key         = isset( $opt['aiApiKey'] ) ? trim( (string) $opt['aiApiKey'] ) : '';
-		$merged['hasAiKey']    = ( '' !== $stored_ai_key );
+		$merged['hasAiKey']    = ( '' !== \nexulesuite_\Mailer::decrypt_secret( $stored_ai_key ) );
 		unset( $merged['aiApiKey'] );
 		$stored_llm_key        = isset( $opt['aiLlmApiKey'] ) ? trim( (string) $opt['aiLlmApiKey'] ) : '';
-		$merged['hasLlmKey']   = ( '' !== $stored_llm_key );
+		$merged['hasLlmKey']   = ( '' !== \nexulesuite_\Mailer::decrypt_secret( $stored_llm_key ) );
 		unset( $merged['aiLlmApiKey'] );
 		$stored_embed_key      = isset( $opt['aiEmbedApiKey'] ) ? trim( (string) $opt['aiEmbedApiKey'] ) : '';
-		$merged['hasEmbedKey'] = ( '' !== $stored_embed_key );
+		$merged['hasEmbedKey'] = ( '' !== \nexulesuite_\Mailer::decrypt_secret( $stored_embed_key ) );
 		unset( $merged['aiEmbedApiKey'] );
 		$merged['aiProviders']    = \nexulesuite_\AI\Llm_Client::ui_registry();
 		$merged['aiLlmProviders'] = \nexulesuite_\AI\Llm_Client::provider_ids();
@@ -1877,6 +2061,8 @@ final class Rest_Api {
 			'documents' => \nexulesuite_\Core\Vector_Store::documents(),
 			'dims'      => \nexulesuite_\Core\Vector_Store::dims(),
 		);
+
+		$merged['eraseOnUninstall'] = '1' === (string) get_option( 'nexulesuite_erase_on_uninstall', '' );
 
 		$forms_list = $this->get_forms_list_for_dropdown();
 
@@ -1908,7 +2094,9 @@ final class Rest_Api {
 			$limit = 500;
 		}
 
-		$items = \nexulesuite_\Core\Form_Submissions_Store::list_submissions( $from, $to, $search, $limit );
+		$offset = max( 0, (int) $request->get_param( 'offset' ) );
+		$total  = 0;
+		$items  = \nexulesuite_\Core\Form_Submissions_Store::list_submissions( $from, $to, $search, $limit, $offset, $total );
 
 		return rest_ensure_response(
 			array(
@@ -1916,6 +2104,7 @@ final class Rest_Api {
 				'data'    => array(
 					'items' => $items,
 					'count' => count( $items ),
+					'total' => $total,
 				),
 			)
 		);
@@ -1969,7 +2158,7 @@ final class Rest_Api {
 			if ( '' === $id ) {
 				continue;
 			}
-			$name = isset( $form['name'] ) ? sanitize_text_field( (string) $form['name'] ) : '';
+			$name = isset( $form['name'] ) ? \nexulesuite_\clean_plain_text( $form['name'] ) : '';
 			if ( '' === $name ) {
 				$name = $id;
 			}
@@ -2165,8 +2354,13 @@ final class Rest_Api {
 		if ( strlen( $raw ) > 2048 ) {
 			$raw = substr( $raw, 0, 2048 );
 		}
-		$url = esc_url_raw( $raw );
-		if ( '' === $url || ! wp_http_validate_url( $url ) ) {
+		/*
+		 * Only the syntax is checked here. wp_http_validate_url() resolves the host, so a DNS
+		 * outage during a save would erase a working webhook; it still runs before every request.
+		 */
+		$url  = esc_url_raw( $raw );
+		$host = '' !== $url ? wp_parse_url( $url, PHP_URL_HOST ) : '';
+		if ( '' === $url || ! is_string( $host ) || '' === $host ) {
 			return '';
 		}
 		$scheme = wp_parse_url( $url, PHP_URL_SCHEME );
@@ -2193,6 +2387,19 @@ final class Rest_Api {
 		if ( ! is_array( $input ) ) {
 			return new \WP_Error( 'nexulesuite_invalid_settings', 'Invalid settings payload.' );
 		}
+
+		/*
+		 * A payload may carry only some keys (the Live Chat screen sends three). Every key it
+		 * leaves out keeps its stored value instead of falling back to a default. The API keys
+		 * stay out of the merge: they are stored encrypted and handled separately below.
+		 */
+		$stored = array_diff_key( $prev, array_flip( array( 'aiApiKey', 'aiLlmApiKey', 'aiEmbedApiKey' ) ) );
+		if ( array_key_exists( 'autoPopupFormId', $input ) && ! array_key_exists( 'autoPopupFormIds', $input ) ) {
+			unset( $stored['autoPopupFormIds'] );
+		} elseif ( array_key_exists( 'autoPopupFormIds', $input ) ) {
+			unset( $stored['autoPopupFormId'] );
+		}
+		$input = array_merge( $stored, $input );
 
 		$allowed_hover = array( 'none', 'lift', 'scale', 'glow', 'shake', 'rotate', 'darken' );
 
@@ -2223,17 +2430,17 @@ final class Rest_Api {
 
 		$token_ttl = max( 1, min( 10080, (int) ( $input['tokenTTL'] ?? 5 ) ) );
 		$chat_padding = max( 4, min( 40, (int) ( $input['chatPadding'] ?? 12 ) ) );
-		$chat_radius  = max( 0, min( 50, (int) ( $input['chatBorderRadius'] ?? 12 ) ) );
+		$chat_radius  = max( 0, min( 50, (int) ( $input['chatBorderRadius'] ?? 8 ) ) );
 
 		$slug_raw = isset( $input['clientAccessSlug'] ) ? sanitize_title( (string) $input['clientAccessSlug'] ) : '';
 		if ( '' === $slug_raw ) {
 			$slug_raw = 'report-access';
 		}
 
-		$primary_bg   = sanitize_hex_color( (string) ( $input['primaryBtnBg'] ?? '#2563eb' ) ) ?: '#2563eb';
+		$primary_bg   = sanitize_hex_color( (string) ( $input['primaryBtnBg'] ?? '#3b3fd8' ) ) ?: '#3b3fd8';
 		$primary_text = sanitize_hex_color( (string) ( $input['primaryBtnText'] ?? '#ffffff' ) ) ?: '#ffffff';
 		$chat_bubble_bg = sanitize_hex_color( (string) ( $input['chatBubbleBg'] ?? '#ffffff' ) ) ?: '#ffffff';
-		$chat_online_dot = sanitize_hex_color( (string) ( $input['chatOnlineDotColor'] ?? '#00ff6a' ) ) ?: '#00ff6a';
+		$chat_online_dot = sanitize_hex_color( (string) ( $input['chatOnlineDotColor'] ?? '#a5dec8' ) ) ?: '#a5dec8';
 
 		$form_field_text   = sanitize_hex_color( (string) ( $input['formFieldTextColor'] ?? '' ) ) ?: '';
 		$form_placeholder  = sanitize_hex_color( (string) ( $input['formPlaceholderColor'] ?? '' ) ) ?: '';
@@ -2244,11 +2451,11 @@ final class Rest_Api {
 			$form_border_style = 'solid';
 		}
 		$form_border_width  = max( 0, min( 100, (int) ( $input['formFieldBorderWidth'] ?? 1 ) ) );
-		$form_border_radius = max( 0, min( 100, (int) ( $input['formFieldBorderRadius'] ?? 10 ) ) );
-		$form_field_fs      = max( 10, min( 24, (int) ( $input['formFieldFontSize'] ?? 14 ) ) );
+		$form_border_radius = max( 0, min( 100, (int) ( $input['formFieldBorderRadius'] ?? 8 ) ) );
+		$form_field_fs      = max( 10, min( 24, (int) ( $input['formFieldFontSize'] ?? 16 ) ) );
 		$form_label_fs      = max( 10, min( 22, (int) ( $input['formLabelFontSize'] ?? 13 ) ) );
-		$form_ph_fs         = max( 10, min( 22, (int) ( $input['formPlaceholderFontSize'] ?? 14 ) ) );
-		$form_field_gap     = max( 0, min( 100, (int) ( $input['formFieldGap'] ?? 16 ) ) );
+		$form_ph_fs         = max( 10, min( 22, (int) ( $input['formPlaceholderFontSize'] ?? 16 ) ) );
+		$form_field_gap     = max( 0, min( 100, (int) ( $input['formFieldGap'] ?? 18 ) ) );
 
 		$exclude_posts_raw = isset( $input['excludePosts'] ) && is_array( $input['excludePosts'] ) ? $input['excludePosts'] : array();
 		$exclude_posts     = $this->sanitize_popup_exclusion_list( $exclude_posts_raw );
@@ -2349,40 +2556,40 @@ final class Rest_Api {
 				? $this->sanitize_chat_button_image( (string) $input['chatButtonImage'] )
 				: $this->sanitize_chat_button_image( (string) ( $prev['chatButtonImage'] ?? '' ) ),
 			'chatTitle'             => array_key_exists( 'chatTitle', $input )
-				? sanitize_text_field( (string) $input['chatTitle'] )
-				: sanitize_text_field( (string) ( $prev['chatTitle'] ?? 'Customer Support' ) ),
+				? \nexulesuite_\clean_plain_text( $input['chatTitle'] )
+				: \nexulesuite_\clean_plain_text( ( $prev['chatTitle'] ?? 'Customer Support' ) ),
 			'chatBadge'             => array_key_exists( 'chatBadge', $input )
-				? sanitize_text_field( (string) $input['chatBadge'] )
-				: sanitize_text_field( (string) ( $prev['chatBadge'] ?? 'Online' ) ),
+				? \nexulesuite_\clean_plain_text( $input['chatBadge'] )
+				: \nexulesuite_\clean_plain_text( ( $prev['chatBadge'] ?? 'Online' ) ),
 			'chatContent'           => array_key_exists( 'chatContent', $input )
-				? sanitize_textarea_field( (string) $input['chatContent'] )
-				: sanitize_textarea_field( (string) ( $prev['chatContent'] ?? '' ) ),
+				? \nexulesuite_\clean_plain_textarea( $input['chatContent'] )
+				: \nexulesuite_\clean_plain_textarea( ( $prev['chatContent'] ?? '' ) ),
 			'chatFormButton'        => array_key_exists( 'chatFormButton', $input )
-				? sanitize_text_field( (string) $input['chatFormButton'] )
-				: sanitize_text_field( (string) ( $prev['chatFormButton'] ?? '' ) ),
+				? \nexulesuite_\clean_plain_text( $input['chatFormButton'] )
+				: \nexulesuite_\clean_plain_text( ( $prev['chatFormButton'] ?? '' ) ),
 			'chatFormButtonLink'    => array_key_exists( 'chatFormButtonLink', $input )
 				? sanitize_text_field( (string) $input['chatFormButtonLink'] )
 				: sanitize_text_field( (string) ( $prev['chatFormButtonLink'] ?? '' ) ),
 			'chatButtonTwo'         => array_key_exists( 'chatButtonTwo', $input )
-				? sanitize_text_field( (string) $input['chatButtonTwo'] )
-				: sanitize_text_field( (string) ( $prev['chatButtonTwo'] ?? '' ) ),
+				? \nexulesuite_\clean_plain_text( $input['chatButtonTwo'] )
+				: \nexulesuite_\clean_plain_text( ( $prev['chatButtonTwo'] ?? '' ) ),
 			'chatButtonTwoLink'     => array_key_exists( 'chatButtonTwoLink', $input )
-				? esc_url_raw( (string) $input['chatButtonTwoLink'] )
-				: esc_url_raw( (string) ( $prev['chatButtonTwoLink'] ?? '' ) ),
+				? sanitize_text_field( (string) $input['chatButtonTwoLink'] )
+				: sanitize_text_field( (string) ( $prev['chatButtonTwoLink'] ?? '' ) ),
 			'chatButtonThird'       => array_key_exists( 'chatButtonThird', $input )
-				? sanitize_text_field( (string) $input['chatButtonThird'] )
-				: sanitize_text_field( (string) ( $prev['chatButtonThird'] ?? '' ) ),
+				? \nexulesuite_\clean_plain_text( $input['chatButtonThird'] )
+				: \nexulesuite_\clean_plain_text( ( $prev['chatButtonThird'] ?? '' ) ),
 			'chatButtonThirdLink'   => array_key_exists( 'chatButtonThirdLink', $input )
 				? sanitize_text_field( (string) $input['chatButtonThirdLink'] )
 				: sanitize_text_field( (string) ( $prev['chatButtonThirdLink'] ?? '' ) ),
 			'chatAlign'             => array_key_exists( 'chatAlign', $input ) ? $chat_align : $this->normalize_livechat_widget_side( (string) ( $prev['chatAlign'] ?? 'right' ) ),
 			'chatPadding'           => (string) ( array_key_exists( 'chatPadding', $input ) ? $chat_padding : max( 4, min( 40, (int) ( $prev['chatPadding'] ?? 12 ) ) ) ),
 			'chatBorderRadius'      => (string) ( array_key_exists( 'chatBorderRadius', $input ) ? $chat_radius : max( 0, min( 50, (int) ( $prev['chatBorderRadius'] ?? 12 ) ) ) ),
-			'primaryBtnBg'          => array_key_exists( 'primaryBtnBg', $input ) ? $primary_bg : ( sanitize_hex_color( (string) ( $prev['primaryBtnBg'] ?? '#2563eb' ) ) ?: '#2563eb' ),
+			'primaryBtnBg'          => array_key_exists( 'primaryBtnBg', $input ) ? $primary_bg : ( sanitize_hex_color( (string) ( $prev['primaryBtnBg'] ?? '#3b3fd8' ) ) ?: '#3b3fd8' ),
 			'primaryBtnText'        => array_key_exists( 'primaryBtnText', $input ) ? $primary_text : ( sanitize_hex_color( (string) ( $prev['primaryBtnText'] ?? '#ffffff' ) ) ?: '#ffffff' ),
 			'chatBubbleBg'          => array_key_exists( 'chatBubbleBg', $input ) ? $chat_bubble_bg : ( sanitize_hex_color( (string) ( $prev['chatBubbleBg'] ?? '#ffffff' ) ) ?: '#ffffff' ),
-			'chatOnlineDotColor'    => array_key_exists( 'chatOnlineDotColor', $input ) ? $chat_online_dot : ( sanitize_hex_color( (string) ( $prev['chatOnlineDotColor'] ?? '#00ff6a' ) ) ?: '#00ff6a' ),
-			'chatHoverEffect'       => array_key_exists( 'chatHoverEffect', $input ) ? $chat_hover : ( in_array( (string) ( $prev['chatHoverEffect'] ?? 'lift' ), $allowed_hover, true ) ? (string) $prev['chatHoverEffect'] : 'lift' ),
+			'chatOnlineDotColor'    => array_key_exists( 'chatOnlineDotColor', $input ) ? $chat_online_dot : ( sanitize_hex_color( (string) ( $prev['chatOnlineDotColor'] ?? '#a5dec8' ) ) ?: '#a5dec8' ),
+			'chatHoverEffect'       => array_key_exists( 'chatHoverEffect', $input ) ? $chat_hover : ( in_array( (string) ( $prev['chatHoverEffect'] ?? 'lift' ), $allowed_hover, true ) ? (string) ( $prev['chatHoverEffect'] ?? 'lift' ) : 'lift' ),
 			'reportLogo'            => esc_url_raw( (string) ( $input['reportLogo'] ?? '' ) ),
 			'reportLogoPdfMax'      => max( 100, min( 1000, (int) ( $input['reportLogoPdfMax'] ?? 400 ) ) ),
 			'clientAccessSlug'      => $slug_raw,
@@ -2408,12 +2615,12 @@ final class Rest_Api {
 			'aiEmbedModel'          => $embed_model,
 			'aiEmbedApiKey'         => $embed_key_store,
 			'aiSystemPrompt'        => array_key_exists( 'aiSystemPrompt', $input )
-				? sanitize_textarea_field( (string) $input['aiSystemPrompt'] )
-				: sanitize_textarea_field( (string) ( $prev['aiSystemPrompt'] ?? '' ) ),
+				? \nexulesuite_\clean_plain_textarea( $input['aiSystemPrompt'] )
+				: \nexulesuite_\clean_plain_textarea( ( $prev['aiSystemPrompt'] ?? '' ) ),
 			'aiWelcomeMessage'      => array_key_exists( 'aiWelcomeMessage', $input )
-				? sanitize_text_field( (string) $input['aiWelcomeMessage'] )
-				: sanitize_text_field( (string) ( $prev['aiWelcomeMessage'] ?? '' ) ),
-			'aiInputPlaceholder'    => array_key_exists( 'aiInputPlaceholder', $input ) ? mb_substr( sanitize_text_field( (string) $input['aiInputPlaceholder'] ), 0, 120 ) : (string) ( $prev['aiInputPlaceholder'] ?? '' ),
+				? \nexulesuite_\clean_plain_text( $input['aiWelcomeMessage'] )
+				: \nexulesuite_\clean_plain_text( ( $prev['aiWelcomeMessage'] ?? '' ) ),
+			'aiInputPlaceholder'    => array_key_exists( 'aiInputPlaceholder', $input ) ? mb_substr( \nexulesuite_\clean_plain_text( $input['aiInputPlaceholder'] ), 0, 120 ) : (string) ( $prev['aiInputPlaceholder'] ?? '' ),
 			'aiChatModel'           => array_key_exists( 'aiChatModel', $input )
 				? sanitize_text_field( (string) $input['aiChatModel'] )
 				: sanitize_text_field( (string) ( $prev['aiChatModel'] ?? '' ) ),
@@ -2422,8 +2629,8 @@ final class Rest_Api {
 				: sanitize_text_field( (string) ( $prev['aiVisionModel'] ?? 'llava' ) ),
 			'aiMaxChunks'           => $ai_max_chunks,
 			'aiManualQa'            => array_key_exists( 'aiManualQa', $input )
-				? sanitize_textarea_field( (string) $input['aiManualQa'] )
-				: sanitize_textarea_field( (string) ( $prev['aiManualQa'] ?? '' ) ),
+				? \nexulesuite_\clean_plain_textarea( $input['aiManualQa'] )
+				: \nexulesuite_\clean_plain_textarea( ( $prev['aiManualQa'] ?? '' ) ),
 			'aiAllowImages'         => array_key_exists( 'aiAllowImages', $input ) ? ! empty( $input['aiAllowImages'] ) : ! empty( $prev['aiAllowImages'] ),
 			/*
 			 * FAQ & Buttons (+ Auto-Setup apply for questions/actions) own these keys via
@@ -2435,18 +2642,24 @@ final class Rest_Api {
 			'aiFaqEnabled'          => ! empty( $prev['aiFaqEnabled'] ),
 			'aiFaqFlows'            => $this->sanitize_ai_faq_items( $prev['aiFaqFlows'] ?? array() ),
 			'aiActions'             => $this->sanitize_ai_actions( $prev['aiActions'] ?? array() ),
-			'aiDisclaimer'          => mb_substr( sanitize_textarea_field( (string) ( $prev['aiDisclaimer'] ?? '' ) ), 0, 300 ),
-			'aiTriggerLabel'        => mb_substr( sanitize_text_field( (string) ( $prev['aiTriggerLabel'] ?? '' ) ), 0, 40 ),
+			'aiDisclaimer'          => mb_substr( \nexulesuite_\clean_plain_textarea( ( $prev['aiDisclaimer'] ?? '' ) ), 0, 300 ),
+			'aiTriggerLabel'        => mb_substr( \nexulesuite_\clean_plain_text( ( $prev['aiTriggerLabel'] ?? '' ) ), 0, 40 ),
 			'aiLeadEnabled'         => ! empty( $prev['aiLeadEnabled'] ),
-			'aiLeadOffer'           => mb_substr( sanitize_text_field( (string) ( $prev['aiLeadOffer'] ?? '' ) ), 0, 200 ),
+			'aiLeadOffer'           => mb_substr( \nexulesuite_\clean_plain_text( ( $prev['aiLeadOffer'] ?? '' ) ), 0, 200 ),
 			'aiLeadRecipient'       => (string) ( $prev['aiLeadRecipient'] ?? '' ),
 			'aiWooCards'            => ! isset( $prev['aiWooCards'] ) || ! empty( $prev['aiWooCards'] ),
 			'aiExtraUrls'           => $this->sanitize_ai_urls( $prev['aiExtraUrls'] ?? array() ),
 			'aiContactShortcode'    => mb_substr( sanitize_text_field( (string) ( $prev['aiContactShortcode'] ?? '' ) ), 0, 500 ),
-			'aiExamples'            => mb_substr( sanitize_textarea_field( (string) ( $prev['aiExamples'] ?? '' ) ), 0, 20000 ),
+			'aiExamples'            => mb_substr( \nexulesuite_\clean_plain_textarea( ( $prev['aiExamples'] ?? '' ) ), 0, 20000 ),
 		);
 
 		update_option( self::GENERAL_SETTINGS_OPTION_KEY, $clean, false );
+
+		// Read by uninstall.php, so it is an option of its own.
+		$sent = $request->get_param( 'settings' );
+		if ( array_key_exists( 'eraseOnUninstall', $sent ) ) {
+			update_option( 'nexulesuite_erase_on_uninstall', empty( $sent['eraseOnUninstall'] ) ? '0' : '1', false );
+		}
 
 		$prev_slug = isset( $prev['clientAccessSlug'] ) ? sanitize_title( (string) $prev['clientAccessSlug'] ) : '';
 		if ( '' === $prev_slug ) {
@@ -2463,6 +2676,7 @@ final class Rest_Api {
 
 		/* Mask every secret before echoing settings back to the browser. */
 		$public_settings                = $clean;
+		$public_settings['eraseOnUninstall'] = '1' === (string) get_option( 'nexulesuite_erase_on_uninstall', '' );
 		$public_settings['hasAiKey']    = ( '' !== trim( (string) $ai_key_store ) );
 		$public_settings['hasLlmKey']   = ( '' !== trim( (string) $llm_key_store ) );
 		$public_settings['hasEmbedKey'] = ( '' !== trim( (string) $embed_key_store ) );
@@ -2741,7 +2955,7 @@ final class Rest_Api {
 	private function ai_fetch_url_docs(): array {
 		$docs = array();
 		foreach ( $this->ai_settings()['extra_urls'] as $url ) {
-			$resp = wp_remote_get( $url, array( 'timeout' => 15, 'redirection' => 3 ) );
+			$resp = wp_safe_remote_get( $url, array( 'timeout' => 15, 'redirection' => 3, 'limit_response_size' => 2 * MB_IN_BYTES ) );
 			if ( is_wp_error( $resp ) || (int) wp_remote_retrieve_response_code( $resp ) >= 400 ) {
 				continue;
 			}
@@ -2964,7 +3178,7 @@ final class Rest_Api {
 			if ( ! is_array( $item ) ) {
 				continue;
 			}
-			$label = trim( sanitize_text_field( (string) ( $item['label'] ?? '' ) ) );
+			$label = trim( \nexulesuite_\clean_plain_text( ( $item['label'] ?? '' ) ) );
 			if ( '' === $label ) {
 				continue;
 			}
@@ -2976,13 +3190,13 @@ final class Rest_Api {
 				if ( ! is_array( $fu ) ) {
 					continue;
 				}
-				$fu_label = trim( sanitize_text_field( (string) ( $fu['label'] ?? '' ) ) );
+				$fu_label = trim( \nexulesuite_\clean_plain_text( ( $fu['label'] ?? '' ) ) );
 				if ( '' === $fu_label ) {
 					continue;
 				}
 				$followups[] = array(
 					'label'  => mb_substr( $fu_label, 0, 120 ),
-					'answer' => mb_substr( sanitize_textarea_field( (string) ( $fu['answer'] ?? '' ) ), 0, 2000 ),
+					'answer' => mb_substr( \nexulesuite_\clean_plain_textarea( ( $fu['answer'] ?? '' ) ), 0, 2000 ),
 				);
 			}
 
@@ -2999,7 +3213,7 @@ final class Rest_Api {
 			$items[] = array(
 				'id'        => substr( $id, 0, 40 ),
 				'label'     => mb_substr( $label, 0, 120 ),
-				'answer'    => mb_substr( sanitize_textarea_field( (string) ( $item['answer'] ?? '' ) ), 0, 2000 ),
+				'answer'    => mb_substr( \nexulesuite_\clean_plain_textarea( ( $item['answer'] ?? '' ) ), 0, 2000 ),
 				'icon'      => $icon,
 				'followups' => $followups,
 			);
@@ -3470,6 +3684,7 @@ final class Rest_Api {
 			array(
 				'post_type'           => $this->ai_trainable_post_types(),
 				'post_status'         => 'publish',
+				'has_password'        => false,
 				'posts_per_page'      => $limit,
 				'offset'              => $offset,
 				'orderby'             => 'ID',
@@ -3568,10 +3783,8 @@ final class Rest_Api {
 			);
 		}
 
-		if ( $reset ) {
-			\nexulesuite_\Core\Vector_Store::delete_all();
-		}
-
+		// The old index is only cleared once the provider has answered, so a bad key or an
+		// outage cannot leave the assistant with no knowledge at all.
 		$written = 0;
 		foreach ( $docs as $doc ) {
 			$chunks = \nexulesuite_\Core\Vector_Store::chunk_text( (string) ( $doc['text'] ?? '' ) );
@@ -3595,6 +3808,11 @@ final class Rest_Api {
 				$vectors = array_merge( $vectors, $embedded );
 			}
 
+			if ( $reset ) {
+				\nexulesuite_\Core\Vector_Store::delete_all();
+				$reset = false;
+			}
+
 			$written += \nexulesuite_\Core\Vector_Store::replace_document(
 				(string) ( $doc['id'] ?? '' ),
 				array(
@@ -3606,6 +3824,10 @@ final class Rest_Api {
 				$chunks,
 				$vectors
 			);
+		}
+
+		if ( $reset ) {
+			\nexulesuite_\Core\Vector_Store::delete_all();
 		}
 
 		return $written;
@@ -3647,9 +3869,11 @@ final class Rest_Api {
 	 */
 	public function ai_chat( \WP_REST_Request $request ) {
 		$nonce      = sanitize_text_field( (string) $request->get_param( 'nonce' ) );
-		$message    = (string) $request->get_param( 'message' );
+		$message    = $request->get_param( 'message' );
+		$message    = is_scalar( $message ) ? (string) $message : '';
 		$history    = $request->get_param( 'history' );
-		$image      = (string) $request->get_param( 'image' );
+		$image      = $request->get_param( 'image' );
+		$image      = is_string( $image ) ? $image : '';
 		$file       = $request->get_param( 'file' );
 		$session_id = sanitize_text_field( (string) $request->get_param( 'session_id' ) );
 
@@ -3658,13 +3882,13 @@ final class Rest_Api {
 			if ( '' === $nonce && isset( $json['nonce'] ) ) {
 				$nonce = sanitize_text_field( (string) $json['nonce'] );
 			}
-			if ( '' === $message && isset( $json['message'] ) ) {
+			if ( '' === $message && isset( $json['message'] ) && is_scalar( $json['message'] ) ) {
 				$message = (string) $json['message'];
 			}
 			if ( ! is_array( $history ) && isset( $json['history'] ) && is_array( $json['history'] ) ) {
 				$history = $json['history'];
 			}
-			if ( '' === $image && isset( $json['image'] ) ) {
+			if ( '' === $image && isset( $json['image'] ) && is_string( $json['image'] ) ) {
 				$image = (string) $json['image'];
 			}
 			if ( ! is_array( $file ) && isset( $json['file'] ) && is_array( $json['file'] ) ) {
@@ -3688,10 +3912,13 @@ final class Rest_Api {
 			return new \WP_Error( 'nexulesuite_ai_disabled', __( 'AI chat is not available.', 'nexus-lead-suite' ), array( 'status' => 403 ) );
 		}
 
-		$message = trim( wp_strip_all_tags( $message ) );
-		if ( strlen( $message ) > 2000 ) {
-			$message = substr( $message, 0, 2000 );
+		// Per-IP rate limit, ahead of any image storage or document parsing.
+		$ip = isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( (string) $_SERVER['REMOTE_ADDR'] ) ) : '';
+		if ( ! self::rate_limit_ok( 'nexulesuite_airl_' . md5( $ip ), 30, MINUTE_IN_SECONDS ) ) {
+			return new \WP_Error( 'nexulesuite_ai_ratelimit', __( 'Too many messages. Please wait a moment.', 'nexus-lead-suite' ), array( 'status' => 429 ) );
 		}
+
+		$message = mb_substr( trim( wp_strip_all_tags( $message ) ), 0, 2000 );
 
 		/* Validate an optional attached image (base64 data URI). Only allowed when the admin enabled it. */
 		$image = trim( $image );
@@ -3713,10 +3940,16 @@ final class Rest_Api {
 		 * picture, so the image stays in context across turns.
 		 */
 		if ( '' !== $session_id && ! empty( $s['allow_images'] ) ) {
-			$img_cache_key = 'nexulesuite_ai_img_' . md5( $session_id );
+			$img_cache_key = 'nexulesuite_ai_img_' . md5( $session_id . '|' . $ip );
 			if ( '' !== $image ) {
+				// A few remembered images per visitor; more than that would only fill the database.
+				$keep_image = self::rate_limit_ok( 'nexulesuite_aiimgrl_' . md5( $ip ), 6, 15 * MINUTE_IN_SECONDS );
+			} else {
+				$keep_image = false;
+			}
+			if ( $keep_image ) {
 				set_transient( $img_cache_key, $image, 15 * MINUTE_IN_SECONDS );
-			} elseif ( preg_match( '/\b(images?|pictures?|pics?|photos?|screenshots?)\b|\b(?:do|can|could|did)\s+you\s+see\b|\bwhat\s+(?:is|are|do)\s+(?:this|that|these|those|you\s+see)\b/i', $message ) ) {
+			} elseif ( '' === $image && preg_match( '/\b(images?|pictures?|pics?|photos?|screenshots?)\b|\b(?:do|can|could|did)\s+you\s+see\b|\bwhat\s+(?:is|are|do)\s+(?:this|that|these|those|you\s+see)\b/i', $message ) ) {
 				$stored = get_transient( $img_cache_key );
 				if ( is_string( $stored ) && '' !== $stored ) {
 					$image = $stored;
@@ -3740,20 +3973,11 @@ final class Rest_Api {
 			return new \WP_Error( 'nexulesuite_ai_empty', __( 'Please type a message or attach a file.', 'nexus-lead-suite' ), array( 'status' => 400 ) );
 		}
 
-		// Per-IP rate limit (mirror the tracking endpoint).
-		$ip     = isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( (string) $_SERVER['REMOTE_ADDR'] ) ) : '';
-		$rl_key = 'nexulesuite_airl_' . md5( $ip );
-		$burst  = (int) get_transient( $rl_key );
-		if ( $burst >= 30 ) {
-			return new \WP_Error( 'nexulesuite_ai_ratelimit', __( 'Too many messages. Please wait a moment.', 'nexus-lead-suite' ), array( 'status' => 429 ) );
-		}
-		set_transient( $rl_key, $burst + 1, MINUTE_IN_SECONDS );
-
 		// Sanitize the incoming short conversation history.
 		$clean_history = array();
 		if ( is_array( $history ) ) {
 			foreach ( array_slice( $history, -8 ) as $turn ) {
-				if ( ! is_array( $turn ) ) {
+				if ( ! is_array( $turn ) || ! is_scalar( $turn['content'] ?? '' ) ) {
 					continue;
 				}
 				$role    = ( isset( $turn['role'] ) && 'assistant' === $turn['role'] ) ? 'assistant' : 'user';
@@ -3761,7 +3985,7 @@ final class Rest_Api {
 				if ( '' === $content ) {
 					continue;
 				}
-				$clean_history[] = array( 'role' => $role, 'content' => substr( $content, 0, 2000 ) );
+				$clean_history[] = array( 'role' => $role, 'content' => mb_substr( $content, 0, 2000 ) );
 			}
 		}
 
@@ -4036,7 +4260,18 @@ final class Rest_Api {
 		if ( null !== $embed && '' !== $message && \nexulesuite_\Core\Vector_Store::count() > 0 ) {
 			$vectors = \nexulesuite_\AI\Llm_Client::embed( $embed['provider'], $embed['model'], $embed['key'], array( $message ) );
 			if ( ! is_wp_error( $vectors ) && ! empty( $vectors[0] ) ) {
-				$hits = \nexulesuite_\Core\Vector_Store::search( $vectors[0], (int) $s['max_chunks'] );
+				// Pages unpublished, deleted or password-protected since training must not be quoted.
+				$hits = array_filter(
+					\nexulesuite_\Core\Vector_Store::search( $vectors[0], (int) $s['max_chunks'] + 8 ),
+					static function ( $hit ) {
+						if ( ! preg_match( '/^post-(\d+)$/', (string) $hit['doc_id'], $m ) ) {
+							return true;
+						}
+						$source = get_post( (int) $m[1] );
+						return $source && 'publish' === $source->post_status && '' === $source->post_password;
+					}
+				);
+				$hits = array_slice( array_values( $hits ), 0, (int) $s['max_chunks'] );
 			}
 		}
 
@@ -4154,11 +4389,9 @@ final class Rest_Api {
 		// Per-IP rate limit (reuse the chat limiter key space, lighter cap).
 		$ip     = isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( (string) $_SERVER['REMOTE_ADDR'] ) ) : '';
 		$rl_key = 'nexulesuite_aileadrl_' . md5( $ip );
-		if ( (int) get_transient( $rl_key ) >= 5 ) {
+		if ( ! self::rate_limit_ok( $rl_key, 5, 5 * MINUTE_IN_SECONDS ) ) {
 			return new \WP_Error( 'nexulesuite_ai_lead_rl', __( 'Too many requests. Please wait a moment.', 'nexus-lead-suite' ), array( 'status' => 429 ) );
 		}
-		set_transient( $rl_key, ( (int) get_transient( $rl_key ) ) + 1, 5 * MINUTE_IN_SECONDS );
-
 		$name    = mb_substr( sanitize_text_field( $get( 'name' ) ), 0, 120 );
 		$email   = sanitize_email( $get( 'email' ) );
 		$phone   = mb_substr( sanitize_text_field( $get( 'phone' ) ), 0, 40 );
@@ -4188,23 +4421,9 @@ final class Rest_Api {
 		require_once nexulesuite_PLUGIN_DIR . 'core/class-form-submissions-store.php';
 		\nexulesuite_\Core\Form_Submissions_Store::insert( 'ai_chat_lead', $payload );
 
-		// Surface in the Activities dashboard.
-		require_once nexulesuite_PLUGIN_DIR . 'core/class-activities-store.php';
-		\nexulesuite_\Core\Activities_Store::record_interaction(
-			'ai_lead',
-			$email ? $email : $phone,
-			$page,
-			array(
-				'name'    => $name,
-				'email'   => $email,
-				'phone'   => $phone,
-				'message' => $message,
-			)
-		);
-
 		// Notify the business.
 		$to      = $this->ai_lead_recipient();
-		$site    = wp_strip_all_tags( (string) get_bloginfo( 'name' ) );
+		$site    = wp_strip_all_tags( wp_specialchars_decode( (string) get_bloginfo( 'name' ), ENT_QUOTES ) );
 		$subject = sprintf( /* translators: %s: site name. */ __( 'New chat lead from %s', 'nexus-lead-suite' ), $site );
 		$lines   = array(
 			__( 'A visitor left their details in the AI chat:', 'nexus-lead-suite' ),
@@ -4216,9 +4435,25 @@ final class Rest_Api {
 			$page ? __( 'Page: ', 'nexus-lead-suite' ) . $page : '',
 		);
 		$body = implode( "\n", array_filter( $lines, static function ( $l ) { return '' !== $l; } ) );
+		$sent = false;
 		if ( $to && is_email( $to ) ) {
-			wp_mail( $to, $subject, $body );
+			$sent = (bool) wp_mail( $to, $subject, $body );
 		}
+
+		// Surface in the Activities dashboard, with the outcome of the notification.
+		require_once nexulesuite_PLUGIN_DIR . 'core/class-activities-store.php';
+		\nexulesuite_\Core\Activities_Store::record_interaction(
+			'ai_lead',
+			$email ? $email : $phone,
+			$page,
+			array(
+				'name'      => $name,
+				'email'     => $email,
+				'phone'     => $phone,
+				'message'   => $message,
+				'mail_sent' => $sent ? 1 : 0,
+			)
+		);
 
 		return rest_ensure_response(
 			array(
@@ -4248,13 +4483,17 @@ final class Rest_Api {
 			$to = '';
 		}
 
+		$total         = 0;
+		$conversations = \nexulesuite_\Core\Chat_Store::list_conversations( $from, $to, $search, 500, $total );
+
 		return rest_ensure_response(
 			array(
 				'success' => true,
 				'data'    => array(
 					'loggingEnabled' => ! empty( $this->ai_settings()['log_chats'] ),
-					'stats'          => \nexulesuite_\Core\Chat_Store::stats(),
-					'conversations'  => \nexulesuite_\Core\Chat_Store::list_conversations( $from, $to, $search ),
+					'stats'          => \nexulesuite_\Core\Chat_Store::stats( $from, $to ),
+					'conversations'  => $conversations,
+					'total'          => $total,
 				),
 			)
 		);
@@ -4346,17 +4585,43 @@ final class Rest_Api {
 			$opt = array();
 		}
 
-		$opt['aiFaqEnabled']   = ! empty( $request->get_param( 'enabled' ) );
-		$opt['aiLogChats']     = ! empty( $request->get_param( 'logChats' ) );
-		$opt['aiFaqFlows']     = $this->sanitize_ai_faq_items( $request->get_param( 'items' ) );
-		$opt['aiActions']      = $this->sanitize_ai_actions( $request->get_param( 'actions' ) );
-		$opt['aiDisclaimer']   = mb_substr( sanitize_textarea_field( (string) $request->get_param( 'disclaimer' ) ), 0, 300 );
-		$opt['aiTriggerLabel'] = mb_substr( sanitize_text_field( (string) $request->get_param( 'triggerLabel' ) ), 0, 40 );
-		$opt['aiLeadEnabled']  = ! empty( $request->get_param( 'leadEnabled' ) );
-		$opt['aiLeadOffer']    = mb_substr( sanitize_text_field( (string) $request->get_param( 'leadOffer' ) ), 0, 200 );
-		$lead_to               = sanitize_email( (string) $request->get_param( 'leadRecipient' ) );
-		$opt['aiLeadRecipient'] = ( '' !== $lead_to && is_email( $lead_to ) ) ? $lead_to : '';
-		$opt['aiWooCards']     = ! empty( $request->get_param( 'wooCards' ) );
+		// A setting the request does not name keeps its stored value.
+		$opt += array(
+			'aiFaqEnabled'    => false,
+			'aiLogChats'      => false,
+			'aiFaqFlows'      => array(),
+			'aiActions'       => array(),
+			'aiDisclaimer'    => '',
+			'aiTriggerLabel'  => '',
+			'aiLeadEnabled'   => false,
+			'aiLeadOffer'     => '',
+			'aiLeadRecipient' => '',
+			'aiWooCards'      => true,
+		);
+		foreach ( array( 'enabled' => 'aiFaqEnabled', 'logChats' => 'aiLogChats', 'leadEnabled' => 'aiLeadEnabled', 'wooCards' => 'aiWooCards' ) as $param => $key ) {
+			if ( $request->has_param( $param ) ) {
+				$opt[ $key ] = ! empty( $request->get_param( $param ) );
+			}
+		}
+		if ( $request->has_param( 'items' ) ) {
+			$opt['aiFaqFlows'] = $this->sanitize_ai_faq_items( $request->get_param( 'items' ) );
+		}
+		if ( $request->has_param( 'actions' ) ) {
+			$opt['aiActions'] = $this->sanitize_ai_actions( $request->get_param( 'actions' ) );
+		}
+		if ( $request->has_param( 'disclaimer' ) ) {
+			$opt['aiDisclaimer'] = mb_substr( \nexulesuite_\clean_plain_textarea( $request->get_param( 'disclaimer' ) ), 0, 300 );
+		}
+		if ( $request->has_param( 'triggerLabel' ) ) {
+			$opt['aiTriggerLabel'] = mb_substr( \nexulesuite_\clean_plain_text( $request->get_param( 'triggerLabel' ) ), 0, 40 );
+		}
+		if ( $request->has_param( 'leadOffer' ) ) {
+			$opt['aiLeadOffer'] = mb_substr( \nexulesuite_\clean_plain_text( $request->get_param( 'leadOffer' ) ), 0, 200 );
+		}
+		if ( $request->has_param( 'leadRecipient' ) ) {
+			$lead_to                = sanitize_email( (string) $request->get_param( 'leadRecipient' ) );
+			$opt['aiLeadRecipient'] = ( '' !== $lead_to && is_email( $lead_to ) ) ? $lead_to : '';
+		}
 		if ( $request->has_param( 'extraUrls' ) ) {
 			$opt['aiExtraUrls'] = $this->sanitize_ai_urls( $request->get_param( 'extraUrls' ) );
 		}
@@ -4364,7 +4629,7 @@ final class Rest_Api {
 			$opt['aiContactShortcode'] = mb_substr( sanitize_text_field( (string) $request->get_param( 'contactShortcode' ) ), 0, 500 );
 		}
 		if ( $request->has_param( 'examples' ) ) {
-			$opt['aiExamples'] = mb_substr( sanitize_textarea_field( (string) $request->get_param( 'examples' ) ), 0, 20000 );
+			$opt['aiExamples'] = mb_substr( \nexulesuite_\clean_plain_textarea( $request->get_param( 'examples' ) ), 0, 20000 );
 		}
 
 		update_option( self::GENERAL_SETTINGS_OPTION_KEY, $opt, false );
@@ -4411,6 +4676,7 @@ final class Rest_Api {
 			array(
 				'post_type'           => array( 'page', 'post' ),
 				'post_status'         => 'publish',
+				'has_password'        => false,
 				'posts_per_page'      => 25,
 				'orderby'             => 'comment_count', // roughly prioritise popular pages.
 				'order'               => 'DESC',
@@ -4652,7 +4918,7 @@ final class Rest_Api {
 		if ( ! empty( $request->get_param( 'applyPrompt' ) ) ) {
 			$prompt = trim( sanitize_textarea_field( (string) $request->get_param( 'systemPrompt' ) ) );
 			if ( '' !== $prompt ) {
-				$opt['aiSystemPrompt'] = mb_substr( $prompt, 0, 1500 );
+				$opt['aiSystemPrompt'] = mb_substr( $prompt, 0, 8000 );
 				$applied[]             = 'prompt';
 			}
 		}
@@ -5892,7 +6158,7 @@ final class Rest_Api {
 			}
 
 			$id    = isset( $item['id'] ) ? sanitize_text_field( (string) $item['id'] ) : '';
-			$label = isset( $item['label'] ) ? sanitize_text_field( (string) $item['label'] ) : '';
+			$label = isset( $item['label'] ) ? \nexulesuite_\clean_plain_text( $item['label'] ) : '';
 			$event = isset( $item['eventName'] ) ? sanitize_text_field( (string) $item['eventName'] ) : '';
 			$icon  = isset( $item['icon'] ) ? sanitize_text_field( (string) $item['icon'] ) : 'none';
 
@@ -5926,7 +6192,7 @@ final class Rest_Api {
 			}
 
 			$style_in  = isset( $item['style'] ) && is_array( $item['style'] ) ? $item['style'] : array();
-			$bg        = isset( $style_in['bg'] ) ? sanitize_hex_color( (string) $style_in['bg'] ) : '#2563eb';
+			$bg        = isset( $style_in['bg'] ) ? sanitize_hex_color( (string) $style_in['bg'] ) : '#3b3fd8';
 			$text      = isset( $style_in['text'] ) ? sanitize_hex_color( (string) $style_in['text'] ) : '#ffffff';
 			$pv    = isset( $style_in['paddingVertical'] ) ? (int) $style_in['paddingVertical'] : 12;
 			$ph    = isset( $style_in['paddingHorizontal'] ) ? (int) $style_in['paddingHorizontal'] : 24;
@@ -5934,7 +6200,7 @@ final class Rest_Api {
 			$hover = isset( $style_in['hoverEffect'] ) ? sanitize_text_field( (string) $style_in['hoverEffect'] ) : 'none';
 
 			if ( ! $bg ) {
-				$bg = '#2563eb';
+				$bg = '#3b3fd8';
 			}
 			if ( ! $text ) {
 				$text = '#ffffff';
@@ -5994,10 +6260,10 @@ final class Rest_Api {
 			}
 
 			$id = isset( $popup['id'] ) ? sanitize_text_field( (string) $popup['id'] ) : '';
-			$name = isset( $popup['name'] ) ? sanitize_text_field( (string) $popup['name'] ) : '';
+			$name = isset( $popup['name'] ) ? \nexulesuite_\clean_plain_text( $popup['name'] ) : '';
 			$event = isset( $popup['eventName'] ) ? sanitize_text_field( (string) $popup['eventName'] ) : '';
 			$heading = isset( $popup['heading'] ) ? (string) $popup['heading'] : '';
-			$sub = isset( $popup['subHeading'] ) ? sanitize_text_field( (string) $popup['subHeading'] ) : '';
+			$sub = isset( $popup['subHeading'] ) ? \nexulesuite_\clean_plain_text( $popup['subHeading'] ) : '';
 			$align = isset( $popup['textAlign'] ) ? sanitize_text_field( (string) $popup['textAlign'] ) : 'left';
 			$heading_mode = isset( $popup['headingEditMode'] ) ? sanitize_text_field( (string) $popup['headingEditMode'] ) : 'visual';
 			$content = isset( $popup['content'] ) ? (string) $popup['content'] : '';
@@ -6010,19 +6276,19 @@ final class Rest_Api {
 			}
 
 			$style_in = isset( $popup['style'] ) && is_array( $popup['style'] ) ? $popup['style'] : array();
-			$button_color = sanitize_hex_color( (string) ( $style_in['buttonColor'] ?? '#2563eb' ) ) ?: '#2563eb';
+			$button_color = sanitize_hex_color( (string) ( $style_in['buttonColor'] ?? '#3b3fd8' ) ) ?: '#3b3fd8';
 			$heading_text = sanitize_hex_color( (string) ( $style_in['headingTextColor'] ?? '#ffffff' ) ) ?: '#ffffff';
-			$heading_bg = sanitize_hex_color( (string) ( $style_in['headingBgColor'] ?? '#1e3a8a' ) ) ?: '#1e3a8a';
+			$heading_bg = sanitize_hex_color( (string) ( $style_in['headingBgColor'] ?? '#151a2d' ) ) ?: '#151a2d';
 			$body_bg = sanitize_hex_color( (string) ( $style_in['bodyBgColor'] ?? '#ffffff' ) ) ?: '#ffffff';
 			$close_color = sanitize_hex_color( (string) ( $style_in['closeIconColor'] ?? '#ffffff' ) ) ?: '#ffffff';
-			$close_bg = sanitize_hex_color( (string) ( $style_in['closeIconBg'] ?? '#ff4444' ) ) ?: '#ff4444';
+			$close_bg = sanitize_hex_color( (string) ( $style_in['closeIconBg'] ?? '#151a2d' ) ) ?: '#151a2d';
 
 		$button_width    = (int) ( $style_in['buttonWidth'] ?? 100 );
 		$width           = (int) ( $style_in['width'] ?? 600 );
 		$radius          = (int) ( $style_in['radius'] ?? 16 );
-		$padding         = (int) ( $style_in['padding'] ?? 30 );
+		$padding         = (int) ( $style_in['padding'] ?? 24 );
 		$close_size      = (int) ( $style_in['closeIconSize'] ?? 20 );
-		$heading_fs      = (int) ( $style_in['headingFontSize'] ?? 20 );
+		$heading_fs      = (int) ( $style_in['headingFontSize'] ?? 22 );
 
 		$button_width = max( 10, min( 100, $button_width ) );
 		$width        = max( 240, min( 1200, $width ) );
@@ -6033,7 +6299,7 @@ final class Rest_Api {
 
 			$logic_in = isset( $popup['logic'] ) && is_array( $popup['logic'] ) ? $popup['logic'] : array();
 			$logic_out = array();
-			foreach ( $logic_in as $idx => $rule ) {
+			foreach ( array_values( $logic_in ) as $idx => $rule ) {
 				if ( ! is_array( $rule ) ) {
 					continue;
 				}
@@ -6055,7 +6321,8 @@ final class Rest_Api {
 					'scrollPercentage' => (string) $scroll,
 				);
 			}
-			if ( empty( $logic_out ) ) {
+			// An empty list is a choice: the popup opens only from a button. The timer is for payloads without the key.
+			if ( empty( $logic_out ) && ! ( isset( $popup['logic'] ) && array() === $popup['logic'] ) ) {
 				$logic_out = array(
 					array(
 						'id'               => 'L1',
@@ -6091,7 +6358,10 @@ final class Rest_Api {
 					'match' => $match,
 					'rules' => $rules,
 				),
-			'style'           => array(
+			'style'           => ( isset( $style_in['bodyFontSize'] ) && is_numeric( $style_in['bodyFontSize'] ) ? array(
+				// Kept only when set: popups saved before this option existed keep the theme's size.
+				'bodyFontSize'    => (string) max( 10, min( 24, (int) $style_in['bodyFontSize'] ) ),
+			) : array() ) + array(
 				'buttonColor'     => $button_color,
 				'buttonWidth'     => (string) $button_width,
 				'headingTextColor' => $heading_text,
@@ -6232,6 +6502,18 @@ final class Rest_Api {
 	}
 
 	/**
+	 * Reads a captcha secret. It is stored encrypted; one saved by an earlier version is plain.
+	 *
+	 * @param mixed $opt Stored keys.
+	 * @return string '' when nothing is saved or it cannot be read on this site.
+	 */
+	private function read_captcha_secret( $opt ): string {
+		require_once nexulesuite_PLUGIN_DIR . 'core/class-mailer.php';
+
+		return ( is_array( $opt ) && isset( $opt['secretKey'] ) ) ? trim( \nexulesuite_\Mailer::decrypt_secret( trim( (string) $opt['secretKey'] ) ) ) : '';
+	}
+
+	/**
 	 * Returns saved reCAPTCHA keys (v2 checkbox or v3 score) and secret mask.
 	 *
 	 * @return \WP_REST_Response
@@ -6242,7 +6524,7 @@ final class Rest_Api {
 			$opt = array();
 		}
 		$site = isset( $opt['siteKey'] ) ? sanitize_text_field( (string) $opt['siteKey'] ) : '';
-		$secret = isset( $opt['secretKey'] ) ? (string) $opt['secretKey'] : '';
+		$secret = $this->read_captcha_secret( $opt );
 		$api    = isset( $opt['apiVersion'] ) ? strtolower( sanitize_text_field( (string) $opt['apiVersion'] ) ) : 'v2';
 		if ( 'v3' !== $api ) {
 			$api = 'v2';
@@ -6271,7 +6553,7 @@ final class Rest_Api {
 	 */
 	public function save_recaptcha_keys( \WP_REST_Request $request ) {
 		$prev     = get_option( self::RECAPTCHA_OPTION_KEY, array() );
-		$prev_sec = ( is_array( $prev ) && isset( $prev['secretKey'] ) ) ? trim( (string) $prev['secretKey'] ) : '';
+		$prev_sec = $this->read_captcha_secret( $prev );
 
 		$site = sanitize_text_field( (string) $request->get_param( 'siteKey' ) );
 		$raw  = (string) $request->get_param( 'secretKey' );
@@ -6305,7 +6587,7 @@ final class Rest_Api {
 			self::RECAPTCHA_OPTION_KEY,
 			array(
 				'siteKey'         => $site,
-				'secretKey'       => $sec,
+				'secretKey'       => \nexulesuite_\Mailer::encrypt_secret( $sec ),
 				'apiVersion'      => $api,
 				'scoreThreshold'  => $score,
 			),
@@ -6336,7 +6618,7 @@ final class Rest_Api {
 			$opt = array();
 		}
 		$site = isset( $opt['siteKey'] ) ? sanitize_text_field( (string) $opt['siteKey'] ) : '';
-		$secret = isset( $opt['secretKey'] ) ? (string) $opt['secretKey'] : '';
+		$secret = $this->read_captcha_secret( $opt );
 
 		return rest_ensure_response(
 			array(
@@ -6357,13 +6639,18 @@ final class Rest_Api {
 	 */
 	public function save_turnstile_keys( \WP_REST_Request $request ) {
 		$site = sanitize_text_field( (string) $request->get_param( 'siteKey' ) );
-		$secret = (string) $request->get_param( 'secretKey' );
+		$secret = trim( (string) $request->get_param( 'secretKey' ) );
+		if ( '' === $secret ) {
+			// The builder never receives the stored secret, so a blank box means "keep it".
+			$prev   = get_option( self::TURNSTILE_OPTION_KEY, array() );
+			$secret = $this->read_captcha_secret( $prev );
+		}
 
 		update_option(
 			self::TURNSTILE_OPTION_KEY,
 			array(
 				'siteKey'   => $site,
-				'secretKey' => trim( $secret ),
+				'secretKey' => \nexulesuite_\Mailer::encrypt_secret( $secret ),
 			),
 			false
 		);
@@ -6373,7 +6660,7 @@ final class Rest_Api {
 				'success' => true,
 				'data'    => array(
 					'siteKey'      => $site,
-					'secretMasked' => '' !== trim( $secret ) ? '••••••••' : '',
+					'secretMasked' => '' !== $secret ? '••••••••' : '',
 				),
 			)
 		);
@@ -6442,16 +6729,16 @@ final class Rest_Api {
 			$fi_theme = 'default';
 		}
 
-		$row_gap   = max( 0, min( 100, (int) ( $styling_in['rowGap'] ?? $styling_in['fieldGap'] ?? 16 ) ) );
+		$row_gap   = max( 0, min( 100, (int) ( $styling_in['rowGap'] ?? $styling_in['fieldGap'] ?? 18 ) ) );
 		$col_gap   = max( 0, min( 100, (int) ( $styling_in['columnGap'] ?? 16 ) ) );
 		$field_pad = max( 0, min( 100, (int) ( $styling_in['fieldPadding'] ?? 12 ) ) );
 		$label_sp  = max( 0, min( 100, (int) ( $styling_in['labelSpacing'] ?? 6 ) ) );
-		$border_r  = max( 0, min( 100, (int) ( $styling_in['fieldBorderRadius'] ?? 6 ) ) );
+		$border_r  = max( 0, min( 100, (int) ( $styling_in['fieldBorderRadius'] ?? 8 ) ) );
 		$border_w  = max( 0, min( 100, (int) ( $styling_in['fieldBorderWidth'] ?? 1 ) ) );
 
-		$primary = sanitize_hex_color( (string) ( $styling_in['primaryColor'] ?? $styling_in['buttonColor'] ?? '#7c3aed' ) ) ?: '#7c3aed';
+		$primary = sanitize_hex_color( (string) ( $styling_in['primaryColor'] ?? $styling_in['buttonColor'] ?? '#3b3fd8' ) ) ?: '#3b3fd8';
 		$button  = sanitize_hex_color( (string) ( $styling_in['buttonColor'] ?? $primary ) ) ?: $primary;
-		$input   = sanitize_hex_color( (string) ( $styling_in['inputColor'] ?? $styling_in['fieldTextColor'] ?? '#000000' ) ) ?: '#000000';
+		$input   = sanitize_hex_color( (string) ( $styling_in['inputColor'] ?? $styling_in['fieldTextColor'] ?? '#151a2d' ) ) ?: '#151a2d';
 
 		$border_style = sanitize_text_field( (string) ( $styling_in['fieldBorderStyle'] ?? 'solid' ) );
 		if ( ! in_array( $border_style, array( 'solid', 'dashed', 'dotted', 'none' ), true ) ) {
@@ -6463,18 +6750,34 @@ final class Rest_Api {
 			return $clean ? $clean : $fallback;
 		};
 
-		$stack_bp = max( 320, min( 1200, (int) ( $styling_in['stackBreakpoint'] ?? 640 ) ) );
+		$stack_bp = max( 220, min( 1200, (int) ( $styling_in['stackBreakpoint'] ?? 640 ) ) );
 
-		return array(
+		// Typography and per-device values from the builder's Advanced panel, kept only when set.
+		$extra = array();
+		foreach ( $styling_in as $style_key => $style_value ) {
+			if ( ! is_string( $style_key ) || ! is_scalar( $style_value ) || '' === (string) $style_value ) {
+				continue;
+			}
+			if ( preg_match( '/^(?:input|desc|error|success)(?:FontFamily|FontWeight|LineHeight)$/', $style_key ) ) {
+				$extra[ $style_key ] = sanitize_text_field( (string) $style_value );
+			} elseif ( 'descColor' === $style_key ) {
+				$extra[ $style_key ] = $hex( $style_value, '#5b6778' );
+			} elseif ( preg_match( '/^(?:desc|error|success)FontSize$/', $style_key )
+				|| preg_match( '/^(?:label|placeholder|input|field|desc|error|success|row|column|button)[A-Za-z]{0,24}(?:Tablet|Mobile)$/', $style_key ) ) {
+				$extra[ $style_key ] = max( 0, min( 200, (int) $style_value ) );
+			}
+		}
+
+		return $extra + array(
 			'backgroundColor'       => $hex( $styling_in['backgroundColor'] ?? '#ffffff', '#ffffff' ),
-			'textColor'             => $hex( $styling_in['textColor'] ?? '#1e293b', '#1e293b' ),
+			'textColor'             => $hex( $styling_in['textColor'] ?? '#151a2d', '#151a2d' ),
 			'buttonColor'           => $button,
 			'primaryColor'          => $primary,
 			'stepperColor'          => $hex( $styling_in['stepperColor'] ?? $primary, $primary ),
-			'fieldFontSize'         => max( 10, min( 24, (int) ( $styling_in['fieldFontSize'] ?? $styling_in['inputFontSize'] ?? 14 ) ) ),
-			'inputFontSize'         => max( 10, min( 24, (int) ( $styling_in['inputFontSize'] ?? $styling_in['fieldFontSize'] ?? 14 ) ) ),
+			'fieldFontSize'         => max( 10, min( 24, (int) ( $styling_in['fieldFontSize'] ?? $styling_in['inputFontSize'] ?? 16 ) ) ),
+			'inputFontSize'         => max( 10, min( 24, (int) ( $styling_in['inputFontSize'] ?? $styling_in['fieldFontSize'] ?? 16 ) ) ),
 			'labelFontSize'         => max( 10, min( 22, (int) ( $styling_in['labelFontSize'] ?? 13 ) ) ),
-			'placeholderFontSize'   => max( 10, min( 22, (int) ( $styling_in['placeholderFontSize'] ?? 14 ) ) ),
+			'placeholderFontSize'   => max( 10, min( 22, (int) ( $styling_in['placeholderFontSize'] ?? 16 ) ) ),
 			'fieldGap'              => $row_gap,
 			'rowGap'                => $row_gap,
 			'columnGap'             => $col_gap,
@@ -6486,13 +6789,13 @@ final class Rest_Api {
 			'fieldBackgroundColor'  => $hex( $styling_in['fieldBackgroundColor'] ?? '#ffffff', '#ffffff' ),
 			'fieldTextColor'        => $input,
 			'inputColor'            => $input,
-			'fieldBorderColor'      => $hex( $styling_in['fieldBorderColor'] ?? '#cbd5e1', '#cbd5e1' ),
+			'fieldBorderColor'      => $hex( $styling_in['fieldBorderColor'] ?? '#8590a3', '#8590a3' ),
 			'focusBorderColor'      => $hex( $styling_in['focusBorderColor'] ?? $primary, $primary ),
-			'errorBorderColor'      => $hex( $styling_in['errorBorderColor'] ?? '#dc2626', '#dc2626' ),
-			'errorColor'            => $hex( $styling_in['errorColor'] ?? '#dc2626', '#dc2626' ),
-			'successColor'          => $hex( $styling_in['successColor'] ?? '#16a34a', '#16a34a' ),
-			'labelColor'            => $hex( $styling_in['labelColor'] ?? '#334155', '#334155' ),
-			'placeholderColor'      => $hex( $styling_in['placeholderColor'] ?? '#94a3b8', '#94a3b8' ),
+			'errorBorderColor'      => $hex( $styling_in['errorBorderColor'] ?? '#c22a2a', '#c22a2a' ),
+			'errorColor'            => $hex( $styling_in['errorColor'] ?? '#c22a2a', '#c22a2a' ),
+			'successColor'          => $hex( $styling_in['successColor'] ?? '#0b7a55', '#0b7a55' ),
+			'labelColor'            => $hex( $styling_in['labelColor'] ?? '#323b4e', '#323b4e' ),
+			'placeholderColor'      => $hex( $styling_in['placeholderColor'] ?? '#6b7280', '#6b7280' ),
 			'fieldFontWeight'       => sanitize_text_field( (string) ( $styling_in['fieldFontWeight'] ?? $styling_in['inputFontWeight'] ?? '500' ) ),
 			'inputFontWeight'       => sanitize_text_field( (string) ( $styling_in['inputFontWeight'] ?? $styling_in['fieldFontWeight'] ?? '500' ) ),
 			'labelFontWeight'       => sanitize_text_field( (string) ( $styling_in['labelFontWeight'] ?? '600' ) ),
@@ -6502,9 +6805,10 @@ final class Rest_Api {
 			'labelLineHeight'       => sanitize_text_field( (string) ( $styling_in['labelLineHeight'] ?? '1.4' ) ),
 			'placeholderLineHeight' => sanitize_text_field( (string) ( $styling_in['placeholderLineHeight'] ?? '1.4' ) ),
 			'fieldShadow'           => sanitize_text_field( (string) ( $styling_in['fieldShadow'] ?? 'none' ) ),
-			'formShadow'            => sanitize_text_field( (string) ( $styling_in['formShadow'] ?? '0 2px 8px rgba(15, 23, 42, 0.07)' ) ),
-			'focusShadow'           => sanitize_text_field( (string) ( $styling_in['focusShadow'] ?? '0 0 0 3px rgba(124, 58, 237, 0.25)' ) ),
+			'formShadow'            => sanitize_text_field( (string) ( $styling_in['formShadow'] ?? '0 2px 8px rgba(21, 26, 45, 0.07)' ) ),
+			'focusShadow'           => sanitize_text_field( (string) ( $styling_in['focusShadow'] ?? '0 0 0 3px rgba(59, 63, 216, 0.30)' ) ),
 			'autoStack'             => ! empty( $styling_in['autoStack'] ),
+			'autoStackSet'          => ! empty( $styling_in['autoStackSet'] ),
 			'stackBreakpoint'       => $stack_bp,
 			'forminatorDesign'      => $fi_design,
 			'forminatorTheme'       => $fi_theme,
@@ -6558,6 +6862,7 @@ final class Rest_Api {
 		}
 
 		$clean = $this->sanitize_forms_payload( $payload );
+		$clean['lastFormNumber'] = $this->last_form_number( $clean );
 		$encoded = $this->encode_payload( $clean );
 
 		update_option( self::FORMS_OPTION_KEY, $encoded, false );
@@ -6570,6 +6875,28 @@ final class Rest_Api {
 				),
 			)
 		);
+	}
+
+	/**
+	 * Highest number ever used in a form id. The builder counts on from it, so a deleted form's
+	 * shortcode never starts to show a different form.
+	 *
+	 * @param array<string,mixed> $payload Payload about to be stored.
+	 * @return int
+	 */
+	private function last_form_number( array $payload ): int {
+		$raw    = get_option( self::FORMS_OPTION_KEY, '' );
+		$stored = $this->decode_payload( is_string( $raw ) ? $raw : '' );
+		$last   = is_array( $stored ) ? (int) ( $stored['lastFormNumber'] ?? 0 ) : 0;
+		foreach ( array( $stored, $payload ) as $set ) {
+			foreach ( is_array( $set ) && isset( $set['forms'] ) && is_array( $set['forms'] ) ? $set['forms'] : array() as $form ) {
+				if ( is_array( $form ) && isset( $form['id'] ) && is_scalar( $form['id'] ) && preg_match( '/^form-(\d{1,9})$/', (string) $form['id'], $m ) ) {
+					$last = max( $last, (int) $m[1] );
+				}
+			}
+		}
+
+		return $last;
 	}
 
 	/**
@@ -6587,14 +6914,14 @@ final class Rest_Api {
 				continue;
 			}
 
-			$id   = isset( $form['id'] ) ? sanitize_text_field( (string) $form['id'] ) : '';
-			$name = isset( $form['name'] ) ? sanitize_text_field( (string) $form['name'] ) : '';
+			$id   = isset( $form['id'] ) && is_scalar( $form['id'] ) ? sanitize_text_field( (string) $form['id'] ) : '';
+			$name = isset( $form['name'] ) && is_scalar( $form['name'] ) ? \nexulesuite_\clean_plain_text( $form['name'] ) : '';
 			$form_type = isset( $form['formType'] ) ? sanitize_text_field( (string) $form['formType'] ) : 'simple';
 			if ( 'multi' !== $form_type ) {
 				$form_type = 'simple';
 			}
 
-			$submit_btn_text = isset( $form['submitBtnText'] ) ? sanitize_text_field( (string) $form['submitBtnText'] ) : 'Submit';
+			$submit_btn_text = isset( $form['submitBtnText'] ) ? \nexulesuite_\clean_plain_text( $form['submitBtnText'] ) : 'Submit';
 			$submission_method = isset( $form['submissionMethod'] ) ? sanitize_text_field( (string) $form['submissionMethod'] ) : 'ajax';
 			if ( 'reload' !== $submission_method ) {
 				$submission_method = 'ajax';
@@ -6617,7 +6944,7 @@ final class Rest_Api {
 
 			// Custom CSS is intentionally not accepted or stored: arbitrary style/code
 			// insertion is not permitted. Use the theme Customizer's Additional CSS instead.
-			$terms_out = isset( $form['termsConditionText'] ) ? sanitize_textarea_field( (string) $form['termsConditionText'] ) : '';
+			$terms_out = isset( $form['termsConditionText'] ) ? \nexulesuite_\clean_plain_textarea( $form['termsConditionText'] ) : '';
 
 			$steps_in = isset( $form['steps'] ) && is_array( $form['steps'] ) ? $form['steps'] : array();
 			$steps_out = array();
@@ -6627,8 +6954,8 @@ final class Rest_Api {
 					continue;
 				}
 				$step_id = isset( $step['id'] ) ? sanitize_text_field( (string) $step['id'] ) : '';
-				$title   = isset( $step['title'] ) ? sanitize_text_field( (string) $step['title'] ) : '';
-				$subtitle = isset( $step['subtitle'] ) ? sanitize_text_field( (string) $step['subtitle'] ) : '';
+				$title   = isset( $step['title'] ) ? \nexulesuite_\clean_plain_text( $step['title'] ) : '';
+				$subtitle = isset( $step['subtitle'] ) ? \nexulesuite_\clean_plain_text( $step['subtitle'] ) : '';
 				$fields_in = isset( $step['fields'] ) && is_array( $step['fields'] ) ? $step['fields'] : array();
 				$fields_out = $this->sanitize_form_blocks( $fields_in );
 
@@ -6663,7 +6990,7 @@ final class Rest_Api {
 				$has_default = $has_default || $is_default;
 				$confirmations_out[] = array(
 					'id'          => isset( $conf['id'] ) ? sanitize_text_field( (string) $conf['id'] ) : 'confirm-' . ( count( $confirmations_out ) + 1 ),
-					'name'        => isset( $conf['name'] ) ? sanitize_text_field( (string) $conf['name'] ) : 'Confirmation',
+					'name'        => isset( $conf['name'] ) ? \nexulesuite_\clean_plain_text( $conf['name'] ) : 'Confirmation',
 					'isDefault'   => $is_default,
 					'type'        => ( isset( $conf['type'] ) && 'redirect' === $conf['type'] ) ? 'redirect' : 'message',
 					'message'     => isset( $conf['message'] ) ? wp_kses_post( (string) $conf['message'] ) : '',
@@ -6750,7 +7077,7 @@ final class Rest_Api {
 			$rules_out[] = array(
 				'field'    => $field,
 				'operator' => $op,
-				'value'    => isset( $rule['value'] ) ? sanitize_text_field( (string) $rule['value'] ) : '',
+				'value'    => isset( $rule['value'] ) ? \nexulesuite_\clean_plain_text( $rule['value'] ) : '',
 			);
 		}
 		return array(
@@ -6899,8 +7226,8 @@ final class Rest_Api {
 			if ( ! is_array( $opt ) ) {
 				continue;
 			}
-			$opt_label = isset( $opt['label'] ) ? sanitize_text_field( (string) $opt['label'] ) : '';
-			$opt_value = isset( $opt['value'] ) ? sanitize_text_field( (string) $opt['value'] ) : '';
+			$opt_label = isset( $opt['label'] ) ? \nexulesuite_\clean_plain_text( $opt['label'] ) : '';
+			$opt_value = isset( $opt['value'] ) ? \nexulesuite_\clean_plain_text( $opt['value'] ) : '';
 			if ( '' === $opt_label && '' === $opt_value ) {
 				continue;
 			}
@@ -6916,7 +7243,7 @@ final class Rest_Api {
 			$part = isset( $name_parts_in[ $part_key ] ) && is_array( $name_parts_in[ $part_key ] ) ? $name_parts_in[ $part_key ] : array();
 			$name_parts_out[ $part_key ] = array(
 				'enabled' => ! empty( $part['enabled'] ),
-				'label'   => sanitize_text_field( (string) ( $part['label'] ?? '' ) ),
+				'label'   => \nexulesuite_\clean_plain_text( ( $part['label'] ?? '' ) ),
 			);
 		}
 
@@ -6937,7 +7264,7 @@ final class Rest_Api {
 			$part = isset( $address_parts_in[ $part_key ] ) && is_array( $address_parts_in[ $part_key ] ) ? $address_parts_in[ $part_key ] : array();
 			$address_parts_out[ $part_key ] = array(
 				'enabled' => ! empty( $part['enabled'] ),
-				'label'   => sanitize_text_field( (string) ( $part['label'] ?? '' ) ),
+				'label'   => \nexulesuite_\clean_plain_text( ( $part['label'] ?? '' ) ),
 			);
 		}
 
@@ -6947,14 +7274,14 @@ final class Rest_Api {
 			$consent_mode = 'visual';
 		}
 		$consent_out = array(
-			'label' => sanitize_text_field( (string) ( $consent_in['label'] ?? '' ) ),
+			'label' => \nexulesuite_\clean_plain_text( ( $consent_in['label'] ?? '' ) ),
 			'html'  => wp_kses_post( (string) ( $consent_in['html'] ?? '' ) ),
 			'mode'  => $consent_mode,
 		);
 
-		$help_in = sanitize_text_field( (string) ( $settings['helpText'] ?? '' ) );
+		$help_in = \nexulesuite_\clean_plain_text( ( $settings['helpText'] ?? '' ) );
 		if ( '' === $help_in && isset( $settings['description'] ) ) {
-			$help_in = sanitize_text_field( (string) $settings['description'] );
+			$help_in = \nexulesuite_\clean_plain_text( $settings['description'] );
 		}
 
 		$conditional_in  = isset( $settings['conditional'] ) && is_array( $settings['conditional'] ) ? $settings['conditional'] : array();
@@ -6978,7 +7305,7 @@ final class Rest_Api {
 			$cond_rules_out[] = array(
 				'field'    => $rule_field,
 				'operator' => $rule_op,
-				'value'    => isset( $rule['value'] ) ? sanitize_text_field( (string) $rule['value'] ) : '',
+				'value'    => isset( $rule['value'] ) ? \nexulesuite_\clean_plain_text( $rule['value'] ) : '',
 			);
 		}
 		$conditional_out = array(
@@ -6989,9 +7316,9 @@ final class Rest_Api {
 		);
 
 		$settings_out = array(
-			'label'           => sanitize_text_field( (string) ( $settings['label'] ?? '' ) ),
+			'label'           => \nexulesuite_\clean_plain_text( ( $settings['label'] ?? '' ) ),
 			'showLabel'       => ! isset( $settings['showLabel'] ) ? true : ! empty( $settings['showLabel'] ),
-			'placeholder'     => sanitize_text_field( (string) ( $settings['placeholder'] ?? '' ) ),
+			'placeholder'     => \nexulesuite_\clean_plain_text( ( $settings['placeholder'] ?? '' ) ),
 			'helpText'        => $help_in,
 			'required'        => ! empty( $settings['required'] ),
 			'visibility'      => array(
@@ -6999,7 +7326,7 @@ final class Rest_Api {
 			),
 			'backgroundColor' => sanitize_hex_color( (string) ( $settings['backgroundColor'] ?? '#ffffff' ) ) ?: '#ffffff',
 			'textColor'       => sanitize_hex_color( (string) ( $settings['textColor'] ?? '#000000' ) ) ?: '#000000',
-			'borderColor'     => sanitize_hex_color( (string) ( $settings['borderColor'] ?? '#cbd5e1' ) ) ?: '#cbd5e1',
+			'borderColor'     => sanitize_hex_color( (string) ( $settings['borderColor'] ?? '#8590a3' ) ) ?: '#8590a3',
 			'borderRadius'    => max( 0, min( 100, (int) ( $settings['borderRadius'] ?? 6 ) ) ),
 			'borderWidth'     => max( 0, min( 100, (int) ( $settings['borderWidth'] ?? 1 ) ) ),
 			'padding'         => max( 0, min( 100, (int) ( $settings['padding'] ?? 12 ) ) ),
@@ -7017,6 +7344,27 @@ final class Rest_Api {
 			'conditional'     => $conditional_out,
 			'columnSpan'      => $column_span,
 		);
+
+		// Settings some field types carry; the front end reads them, so they must survive a save.
+		foreach ( array( 'html', 'content' ) as $rich_key ) {
+			if ( isset( $settings[ $rich_key ] ) && is_scalar( $settings[ $rich_key ] ) ) {
+				$settings_out[ $rich_key ] = wp_kses_post( (string) $settings[ $rich_key ] );
+			}
+		}
+		foreach ( array( 'defaultValue', 'currency' ) as $text_key ) {
+			if ( isset( $settings[ $text_key ] ) && is_scalar( $settings[ $text_key ] ) ) {
+				$settings_out[ $text_key ] = \nexulesuite_\clean_plain_text( $settings[ $text_key ] );
+			}
+		}
+		foreach ( array( 'min', 'max', 'step' ) as $num_key ) {
+			if ( isset( $settings[ $num_key ] ) && is_numeric( $settings[ $num_key ] ) ) {
+				$settings_out[ $num_key ] = (float) $settings[ $num_key ];
+			}
+		}
+		if ( 'file-upload' === $module_id ) {
+			require_once nexulesuite_PLUGIN_DIR . 'core/class-form-files.php';
+			$settings_out['upload'] = \nexulesuite_\Core\Form_Files::clean_settings( $settings );
+		}
 
 		return array(
 			'kind'      => 'field',
@@ -7131,7 +7479,7 @@ final class Rest_Api {
 			// Old shape support: { id, emails(string), subject, contents }.
 			if ( isset( $tpl['emails'] ) || isset( $tpl['contents'] ) ) {
 				$id = isset( $tpl['id'] ) ? sanitize_text_field( (string) $tpl['id'] ) : '';
-				$subject = isset( $tpl['subject'] ) ? sanitize_text_field( (string) $tpl['subject'] ) : '';
+				$subject = isset( $tpl['subject'] ) ? \nexulesuite_\clean_plain_text( $tpl['subject'] ) : '';
 				$emails_raw = isset( $tpl['emails'] ) ? (string) $tpl['emails'] : '';
 				$contents = isset( $tpl['contents'] ) ? (string) $tpl['contents'] : '';
 
@@ -7186,13 +7534,13 @@ final class Rest_Api {
 			}
 
 			$id   = isset( $tpl['id'] ) ? sanitize_text_field( (string) $tpl['id'] ) : '';
-			$name = isset( $tpl['name'] ) ? sanitize_text_field( (string) $tpl['name'] ) : '';
+			$name = isset( $tpl['name'] ) ? \nexulesuite_\clean_plain_text( $tpl['name'] ) : '';
 			$uuid = isset( $tpl['uuid'] ) ? sanitize_text_field( (string) $tpl['uuid'] ) : '';
 			if ( '' === $uuid ) {
 				$uuid = wp_generate_uuid4();
 			}
 
-			$subject = isset( $tpl['subject'] ) ? sanitize_text_field( (string) $tpl['subject'] ) : '';
+			$subject = isset( $tpl['subject'] ) ? \nexulesuite_\clean_plain_text( $tpl['subject'] ) : '';
 			$content = isset( $tpl['content'] ) ? (string) $tpl['content'] : '';
 
 			// Strip <style>/<script>/etc. active content and run the shared email
@@ -7292,8 +7640,22 @@ final class Rest_Api {
 				$clean[ $keep ] = $prev[ $keep ];
 			}
 		}
+		// Remember which provider the credentials belong to; Google's are useless (and must
+		// not be sent) to Microsoft, and the other way round.
+		$prev_provider = (string) ( $prev['oauth_provider'] ?? ( $prev['mailer'] ?? '' ) );
+		if ( 'other' === $mailer ) {
+			if ( in_array( $prev_provider, array( 'gmail', 'outlook' ), true ) ) {
+				$clean['oauth_provider'] = $prev_provider;
+			}
+		} else {
+			$clean['oauth_provider'] = $mailer;
+		}
+		$provider_changed = 'other' !== $mailer && $prev_provider !== $mailer && in_array( $prev_provider, array( 'gmail', 'outlook' ), true );
+		if ( $provider_changed && '' === $new_secret ) {
+			$clean['oauth_client_secret'] = '';
+		}
 		// Changing the OAuth app credentials invalidates any existing connection.
-		if ( '' !== $new_secret && $prev_secret !== $clean['oauth_client_secret'] ) {
+		if ( $provider_changed || ( '' !== $new_secret && $prev_secret !== $clean['oauth_client_secret'] ) ) {
 			unset( $clean['oauth_refresh_token'], $clean['oauth_access_token'], $clean['oauth_expires'], $clean['oauth_email'] );
 		}
 
@@ -7341,7 +7703,8 @@ final class Rest_Api {
 			$public['oauth_client_secret'],
 			$public['oauth_refresh_token'],
 			$public['oauth_access_token'],
-			$public['oauth_expires']
+			$public['oauth_expires'],
+			$public['oauth_provider']
 		);
 
 		return array(
@@ -7572,10 +7935,10 @@ final class Rest_Api {
 					}
 				}
 			}
-			if ( 'other' === $mailer && ( '' === trim( (string) ( $settings['host'] ?? '' ) ) || empty( $settings['username'] ) || empty( $settings['password'] ) ) ) {
+			if ( 'other' === $mailer && ( '' === trim( (string) ( $settings['host'] ?? '' ) ) || empty( $settings['username'] ) !== empty( $settings['password'] ) ) ) {
 				return new \WP_Error(
 					'nexulesuite_smtp_incomplete',
-					__( 'Other SMTP needs host, username, and password. Fill them in, click Save Configuration, then Test.', 'nexus-lead-suite' ),
+					__( 'Other SMTP needs a host, and a username and password together (leave both empty for a server without login). Click Save Configuration, then Test.', 'nexus-lead-suite' ),
 					array( 'status' => 400 )
 				);
 			}
@@ -7583,7 +7946,7 @@ final class Rest_Api {
 
 		$as_html = (bool) $request->get_param( 'html' );
 
-		$site = get_bloginfo( 'name' );
+		$site = wp_specialchars_decode( (string) get_bloginfo( 'name' ), ENT_QUOTES );
 		$subject = sprintf(
 			/* translators: %s: site name */
 			__( 'SMTP Test - %s', 'nexus-lead-suite' ),
@@ -7736,18 +8099,23 @@ final class Rest_Api {
 			$to = '';
 		}
 
-		$db_rows = \nexulesuite_\Core\Activities_Store::fetch_report_rows( $tab, $from, $to, $search );
+		// A link without the "forms" section sees that a form was sent, not what was typed into it.
+		$details = $this->can_see_form_details( $request );
+		$offset  = max( 0, (int) $request->get_param( 'offset' ) );
+		$total   = 0;
+		$db_rows = \nexulesuite_\Core\Activities_Store::fetch_report_rows( $tab, $from, $to, $search, 500, $details, $offset, $total );
 		$rows    = array();
 
 		foreach ( $db_rows as $row ) {
-			$rows[] = \nexulesuite_\Core\Activities_Store::map_db_row_to_activity( $row );
+			$rows[] = \nexulesuite_\Core\Activities_Store::map_db_row_to_activity( $row, $details );
 		}
 
 		return rest_ensure_response(
 			array(
 				'success' => true,
 				'data'    => array(
-					'rows' => $rows,
+					'rows'  => $rows,
+					'total' => $total,
 				),
 			)
 		);
@@ -7781,9 +8149,10 @@ final class Rest_Api {
 	 * @return string
 	 */
 	private function sanitize_activity_tab( string $tab ): string {
+		require_once nexulesuite_PLUGIN_DIR . 'core/class-activities-store.php';
 		$tab = strtolower( sanitize_text_field( $tab ) );
 
-		return in_array( $tab, array( 'all', 'forms', 'calls', 'consultations', 'interactions' ), true ) ? $tab : 'all';
+		return \nexulesuite_\Core\Activities_Store::clean_tab( $tab );
 	}
 
 	/**
@@ -7849,16 +8218,14 @@ final class Rest_Api {
 		if ( $count > 0 ) {
 			$ip      = isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( (string) $_SERVER['REMOTE_ADDR'] ) ) : '';
 			$rl_key  = 'nexulesuite_trkrl_' . md5( $ip );
-			$burst   = (int) get_transient( $rl_key );
 			$allowed = 240;
-			if ( $burst + $count > $allowed ) {
+			if ( ! self::rate_limit_ok( $rl_key, $allowed, MINUTE_IN_SECONDS, $count ) ) {
 				return new \WP_Error(
 					'nexulesuite_track_ratelimit',
 					__( 'Too many tracking requests.', 'nexus-lead-suite' ),
 					array( 'status' => 429 )
 				);
 			}
-			set_transient( $rl_key, $burst + $count, MINUTE_IN_SECONDS );
 		}
 
 		require_once nexulesuite_PLUGIN_DIR . 'core/class-activities-store.php';
@@ -7883,6 +8250,12 @@ final class Rest_Api {
 				continue;
 			}
 
+			foreach ( array( 'type', 'page_url', 'referrer_url', 'target_key' ) as $ev_key ) {
+				if ( isset( $ev[ $ev_key ] ) && ! is_scalar( $ev[ $ev_key ] ) ) {
+					continue 2;
+				}
+			}
+
 			$type = isset( $ev['type'] ) ? sanitize_key( (string) $ev['type'] ) : '';
 			if ( ! in_array( $type, \nexulesuite_\Core\Activities_Store::CLIENT_TRACK_TYPES, true ) ) {
 				continue;
@@ -7895,9 +8268,7 @@ final class Rest_Api {
 			$meta     = $this->sanitize_track_meta_flat( $meta_raw );
 
 			$target = isset( $ev['target_key'] ) ? sanitize_text_field( (string) $ev['target_key'] ) : '';
-			if ( strlen( $target ) > 191 ) {
-				$target = substr( $target, 0, 191 );
-			}
+			$target = mb_substr( $target, 0, 191 );
 
 			if ( 'scroll_depth' === $type ) {
 				$pct = isset( $meta['percent'] ) ? (int) $meta['percent'] : 0;
@@ -7925,9 +8296,7 @@ final class Rest_Api {
 				}
 				if ( '' === $target && isset( $meta['popup_event'] ) ) {
 					$target = sanitize_text_field( (string) $meta['popup_event'] );
-					if ( strlen( $target ) > 191 ) {
-						$target = substr( $target, 0, 191 );
-					}
+					$target = mb_substr( $target, 0, 191 );
 				}
 			}
 
@@ -8024,7 +8393,7 @@ final class Rest_Api {
 			}
 			if ( is_string( $v ) ) {
 				$val       = sanitize_text_field( $v );
-				$out[ $key ] = strlen( $val ) > 600 ? substr( $val, 0, 600 ) : $val;
+				$out[ $key ] = mb_substr( $val, 0, 600 );
 			} elseif ( is_int( $v ) || is_float( $v ) ) {
 				$out[ $key ] = $v;
 			} elseif ( is_numeric( $v ) ) {
@@ -8061,6 +8430,49 @@ final class Rest_Api {
 		$granted = \nexulesuite_\Frontend\Client_Access::token_sections( (string) $request->get_param( 'token' ) );
 
 		return array_values( array_intersect( $requested, $granted ) );
+	}
+
+	/**
+	 * Whether this request may see what visitors typed into forms (admins, and share
+	 * links that were granted the "forms" section).
+	 *
+	 * @param \WP_REST_Request $request Request.
+	 * @return bool
+	 */
+	private function can_see_form_details( \WP_REST_Request $request ): bool {
+		if ( current_user_can( 'manage_options' ) ) {
+			return true;
+		}
+		require_once nexulesuite_PLUGIN_DIR . 'public/class-client-access.php';
+
+		return in_array( 'forms', \nexulesuite_\Frontend\Client_Access::token_sections( (string) $request->get_param( 'token' ) ), true );
+	}
+
+	/**
+	 * Fixed-window request counter kept in a transient.
+	 *
+	 * The window's start is stored with the count: re-saving a bare count renewed the
+	 * expiry on every request, so a steady visitor eventually stayed locked out.
+	 *
+	 * @param string $key    Transient name.
+	 * @param int    $limit  Units allowed per window.
+	 * @param int    $window Seconds.
+	 * @param int    $cost   Units this request uses.
+	 * @return bool False when the limit is reached.
+	 */
+	private static function rate_limit_ok( string $key, int $limit, int $window, int $cost = 1 ): bool {
+		$now   = time();
+		$state = get_transient( $key );
+		if ( ! is_array( $state ) || ! isset( $state['n'], $state['t'] ) || $now - (int) $state['t'] >= $window ) {
+			$state = array( 'n' => 0, 't' => $now );
+		}
+		if ( (int) $state['n'] + $cost > $limit ) {
+			return false;
+		}
+		$state['n'] = (int) $state['n'] + $cost;
+		set_transient( $key, $state, max( 1, (int) $state['t'] + $window - $now ) );
+
+		return true;
 	}
 
 	/**
@@ -8106,6 +8518,7 @@ final class Rest_Api {
 					'search'   => $search,
 					'sections' => $sections,
 					'limit'    => 5000,
+					'form_details' => $this->can_see_form_details( $request ),
 				)
 			);
 
@@ -8145,7 +8558,12 @@ final class Rest_Api {
 				return new \WP_Error( 'nexulesuite_uploads_not_writable', 'Uploads directory is not writable.' );
 			}
 
-			$filename = 'nexulesuite_activities-report-' . gmdate( 'Ymd-His' ) . '-' . wp_generate_password( 6, false, false ) . '.pdf';
+			// No directory listing on servers that allow it: these files carry visitor details.
+			if ( ! $wp_filesystem->exists( trailingslashit( $dir ) . 'index.php' ) ) {
+				$wp_filesystem->put_contents( trailingslashit( $dir ) . 'index.php', "<?php\n// Silence is golden.\n", FS_CHMOD_FILE );
+			}
+
+			$filename = 'nexulesuite_activities-report-' . gmdate( 'Ymd-His' ) . '-' . wp_generate_password( 32, false, false ) . '.pdf';
 			$path     = trailingslashit( $dir ) . $filename;
 			$url      = trailingslashit( $url_base ) . $filename;
 
@@ -8243,6 +8661,7 @@ final class Rest_Api {
 
 		$tmp_path = (string) $saved['path'];
 		$bytes    = file_get_contents( $tmp_path );
+		wp_delete_file( $tmp_path );
 		if ( false === $bytes ) {
 			return null;
 		}
@@ -8343,6 +8762,7 @@ final class Rest_Api {
 
 		$tmp_path = (string) $saved['path'];
 		$bytes    = file_get_contents( $tmp_path );
+		wp_delete_file( $tmp_path );
 		if ( false === $bytes ) {
 			return null;
 		}
@@ -8415,7 +8835,7 @@ final class Rest_Api {
 		$subject = sprintf(
 			/* translators: %s: site name */
 			__( 'Activities Report - %s', 'nexus-lead-suite' ),
-			$site
+			wp_specialchars_decode( (string) $site, ENT_QUOTES )
 		);
 
 		$message  = '';

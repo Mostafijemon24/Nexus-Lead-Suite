@@ -29,6 +29,8 @@
 		fetch( cfg.endpoint, {
 			method: 'POST',
 			credentials: 'same-origin',
+			// Lets the request finish when the click itself leaves the page.
+			keepalive: true,
 			headers: headers,
 			body: JSON.stringify( { nonce: cfg.nonce, events: batch } ),
 		} ).catch( function () {} );

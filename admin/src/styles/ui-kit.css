@@ -1,0 +1,464 @@
+/*
+ * Nexus Lead Suite — UI Kit components.
+ *
+ * The values here are the UI Kit's own. The file is imported last, so where an older
+ * rule in components.css or a page stylesheet disagrees with the kit, the kit wins.
+ * Colours, sizes and radii come from tokens.css only.
+ */
+
+/* ---- Icons: Lucide, one stroke width ---------------------------------------- */
+#nexulesuite_admin-root svg.lucide {
+	stroke-width: 1.75;
+}
+
+/* ---- Buttons ----------------------------------------------------------------- */
+#nexulesuite_admin-root .nls-btn {
+	min-height: var(--nls-h-control);
+	font-weight: var(--nls-fw-medium);
+}
+#nexulesuite_admin-root .nls-btn--primary {
+	border-color: transparent;
+	box-shadow: none;
+}
+#nexulesuite_admin-root .nls-btn--primary:hover:not(:disabled) {
+	border-color: transparent;
+}
+#nexulesuite_admin-root .nls-btn--primary:active:not(:disabled) {
+	background: var(--nls-primary-pressed);
+}
+#nexulesuite_admin-root .nls-btn--secondary:hover:not(:disabled) {
+	border-color: var(--nls-border-control);
+}
+#nexulesuite_admin-root .nls-btn--secondary:active:not(:disabled) {
+	background: var(--nls-surface-3);
+}
+#nexulesuite_admin-root .nls-btn--soft:active:not(:disabled) {
+	background: var(--nls-primary-border);
+}
+#nexulesuite_admin-root .nls-btn--ghost:active:not(:disabled) {
+	background: var(--nls-border);
+}
+#nexulesuite_admin-root .nls-btn--danger:hover:not(:disabled) {
+	border-color: var(--nls-danger-border);
+}
+#nexulesuite_admin-root .nls-btn--danger:active:not(:disabled) {
+	background: var(--nls-danger-border);
+}
+#nexulesuite_admin-root .nls-btn--dashed,
+#nexulesuite_admin-root .nls-btn--dashed:hover:not(:disabled) {
+	border: 1px dashed var(--nls-primary);
+}
+#nexulesuite_admin-root .nls-btn:disabled,
+#nexulesuite_admin-root .nls-btn[aria-disabled="true"] {
+	background: var(--nls-surface-3);
+	border-color: var(--nls-border);
+	color: var(--nls-placeholder);
+	opacity: 1;
+}
+
+/* ---- Fields ------------------------------------------------------------------ */
+#nexulesuite_admin-root input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]):not([type="submit"]):not([type="button"]),
+#nexulesuite_admin-root select,
+#nexulesuite_admin-root textarea {
+	border-color: var(--nls-border-control);
+}
+#nexulesuite_admin-root input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]):not([type="submit"]):not([type="button"]):focus,
+#nexulesuite_admin-root select:focus,
+#nexulesuite_admin-root textarea:focus {
+	border-color: var(--nls-primary);
+	box-shadow: var(--nls-focus-ring);
+}
+#nexulesuite_admin-root input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]):not([type="submit"]):not([type="button"]):disabled,
+#nexulesuite_admin-root select:disabled,
+#nexulesuite_admin-root textarea:disabled {
+	background-color: var(--nls-surface-3);
+	border-color: var(--nls-border);
+	color: var(--nls-placeholder);
+}
+#nexulesuite_admin-root .nls-field.is-invalid input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]):not([type="submit"]):not([type="button"]),
+#nexulesuite_admin-root .nls-field.is-invalid select,
+#nexulesuite_admin-root .nls-field.is-invalid textarea,
+#nexulesuite_admin-root input[aria-invalid="true"]:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]):not([type="submit"]):not([type="button"]),
+#nexulesuite_admin-root select[aria-invalid="true"],
+#nexulesuite_admin-root textarea[aria-invalid="true"] {
+	background-color: var(--nls-danger-soft);
+	border-color: var(--nls-danger);
+}
+#nexulesuite_admin-root .nls-field__error {
+	font-weight: var(--nls-fw-medium);
+}
+#nexulesuite_admin-root input[type="checkbox"]:not(.nls-switch),
+#nexulesuite_admin-root input[type="radio"] {
+	width: 18px;
+	height: 18px;
+}
+#nexulesuite_admin-root .nls-check {
+	align-items: center;
+	min-height: 32px;
+}
+#nexulesuite_admin-root .nls-check input {
+	margin-top: 0;
+}
+#nexulesuite_admin-root .nls-switch {
+	background: var(--nls-gray-400);
+}
+#nexulesuite_admin-root .nls-switch::after {
+	box-shadow: none;
+}
+#nexulesuite_admin-root .nls-switch[aria-checked="true"],
+#nexulesuite_admin-root .nls-switch.is-on {
+	background: var(--nls-primary);
+}
+#nexulesuite_admin-root .nls-switch:disabled,
+#nexulesuite_admin-root .nls-switch[aria-disabled="true"] {
+	opacity: 0.45;
+}
+
+/* ---- Segmented control, tabs, pills ------------------------------------------ */
+#nexulesuite_admin-root .nls-seg {
+	gap: 0;
+	border-color: var(--nls-border-strong);
+	background: var(--nls-surface-3);
+}
+#nexulesuite_admin-root .nls-seg__btn {
+	border-radius: calc(var(--nls-radius-control) - 2px);
+}
+#nexulesuite_admin-root .nls-tab {
+	min-height: 44px;
+	padding: 0 14px;
+}
+#nexulesuite_admin-root .nls-pills {
+	gap: 8px;
+}
+#nexulesuite_admin-root .nls-pill {
+	padding: 0 14px;
+	border-color: var(--nls-border-strong);
+}
+#nexulesuite_admin-root .nls-pill.is-active,
+#nexulesuite_admin-root .nls-pill[aria-pressed="true"],
+#nexulesuite_admin-root .nls-pill[aria-selected="true"] {
+	border-color: var(--nls-primary);
+}
+
+/* ---- Badges ------------------------------------------------------------------- */
+#nexulesuite_admin-root .nls-badge {
+	gap: 5px;
+	min-height: 0;
+	padding: 2px 9px;
+	line-height: 18px;
+	color: var(--nls-gray-600);
+}
+#nexulesuite_admin-root .nls-badge--primary {
+	color: var(--nls-primary-hover);
+}
+#nexulesuite_admin-root .nls-badge--success {
+	color: var(--nls-success);
+}
+#nexulesuite_admin-root .nls-badge--warning {
+	color: var(--nls-warning);
+}
+#nexulesuite_admin-root .nls-badge--danger {
+	color: var(--nls-danger);
+}
+#nexulesuite_admin-root .nls-badge--info {
+	background: var(--nls-info-soft);
+	color: var(--nls-info);
+}
+
+/* ---- Cards, stats -------------------------------------------------------------- */
+#nexulesuite_admin-root .nls-card__title,
+#nexulesuite_admin-root .nls-section__title {
+	line-height: var(--nls-lh-tight);
+}
+#nexulesuite_admin-root .nls-section__ico {
+	flex-basis: 36px;
+	width: 36px;
+	height: 36px;
+}
+#nexulesuite_admin-root .nls-section__ico svg {
+	width: 18px;
+	height: 18px;
+}
+#nexulesuite_admin-root .nls-section__head {
+	align-items: center;
+	gap: 12px;
+}
+#nexulesuite_admin-root .nls-stat {
+	gap: 0;
+	padding: 16px 20px;
+	box-shadow: var(--nls-shadow-card);
+}
+#nexulesuite_admin-root .nls-stat__label {
+	gap: 8px;
+	font-size: var(--nls-fs-secondary);
+	font-weight: var(--nls-fw-normal);
+}
+#nexulesuite_admin-root .nls-stat__label svg {
+	width: 16px;
+	height: 16px;
+}
+#nexulesuite_admin-root .nls-stat__value {
+	line-height: var(--nls-lh-tight);
+	letter-spacing: -0.01em;
+}
+/* Only a failure is coloured; every other figure is plain ink. */
+#nexulesuite_admin-root .nls-stat--success .nls-stat__value,
+#nexulesuite_admin-root .nls-stat--primary .nls-stat__value,
+#nexulesuite_admin-root .nls-stat--warning .nls-stat__value {
+	color: var(--nls-ink);
+}
+#nexulesuite_admin-root .nls-stats {
+	gap: var(--nls-space-4);
+}
+
+/* ---- Notices --------------------------------------------------------------------- */
+#nexulesuite_admin-root .nls-notice {
+	border-left-width: 1px;
+}
+#nexulesuite_admin-root .nls-notice--info {
+	background: var(--nls-info-soft);
+	border-color: var(--nls-info-border);
+}
+#nexulesuite_admin-root .nls-notice--info svg {
+	color: var(--nls-info);
+}
+#nexulesuite_admin-root .nls-notice--success {
+	border-color: var(--nls-success-border);
+}
+#nexulesuite_admin-root .nls-notice--success svg {
+	color: var(--nls-success);
+}
+#nexulesuite_admin-root .nls-notice--warning {
+	border-color: var(--nls-warning-border);
+}
+#nexulesuite_admin-root .nls-notice--warning svg {
+	color: var(--nls-warning);
+}
+#nexulesuite_admin-root .nls-notice--danger {
+	border-color: var(--nls-danger-border);
+	color: var(--nls-ink-2);
+}
+#nexulesuite_admin-root .nls-notice--danger svg {
+	color: var(--nls-danger);
+}
+
+/* ---- Toggle card, list row, empty state ------------------------------------------- */
+#nexulesuite_admin-root .nls-toggle-card {
+	padding: 14px 16px;
+	border-radius: var(--nls-radius-control);
+}
+#nexulesuite_admin-root .nls-toggle-card__hint {
+	margin-top: 0;
+	font-size: var(--nls-fs-secondary);
+}
+#nexulesuite_admin-root .nls-list-row {
+	padding: 8px 8px 8px 10px;
+}
+#nexulesuite_admin-root .nls-list-row__title {
+	font-weight: var(--nls-fw-semibold);
+}
+/* Row actions stay visible: a phone has no hover. */
+#nexulesuite_admin-root .nls-list-row__actions {
+	opacity: 1;
+}
+#nexulesuite_admin-root .nls-empty {
+	padding: 36px 24px;
+	border-color: var(--nls-border-control);
+}
+#nexulesuite_admin-root .nls-empty__icon {
+	width: 36px;
+	height: 36px;
+	border-radius: var(--nls-radius-control);
+}
+#nexulesuite_admin-root .nls-empty__icon svg {
+	width: 18px;
+	height: 18px;
+}
+#nexulesuite_admin-root .nls-empty__title {
+	font-size: var(--nls-fs-section);
+}
+#nexulesuite_admin-root .nls-empty__desc {
+	max-width: 42ch;
+	font-size: var(--nls-fs-body);
+}
+
+/* ---- Modals ------------------------------------------------------------------------- */
+#nexulesuite_admin-root .nls-modal__header {
+	align-items: center;
+	padding: 20px 24px 8px;
+	border-bottom: 0;
+}
+#nexulesuite_admin-root .nls-modal__body {
+	padding: 8px 24px 20px;
+	color: var(--nls-ink-2);
+}
+#nexulesuite_admin-root .nls-modal__footer {
+	padding: 16px 24px;
+	background: var(--nls-surface);
+}
+#nexulesuite_admin-root .nls-dialog {
+	padding: 0;
+	text-align: left;
+}
+#nexulesuite_admin-root .nls-dialog__icon {
+	display: none;
+}
+#nexulesuite_admin-root .nls-dialog__title {
+	padding: 20px 24px 8px;
+	font-size: var(--nls-fs-section);
+}
+#nexulesuite_admin-root .nls-dialog__message {
+	margin: 0;
+	padding: 0 24px 20px;
+	color: var(--nls-ink-2);
+}
+#nexulesuite_admin-root .nls-dialog__actions {
+	justify-content: flex-end;
+	margin: 0;
+	padding: 16px 24px;
+	border-top: 1px solid var(--nls-border);
+}
+
+/* ---- Tooltip -------------------------------------------------------------------------- */
+#nexulesuite_admin-root .nls-tip__bubble {
+	padding: 6px 10px;
+}
+
+/* ---- Tables ---------------------------------------------------------------------------- */
+#nexulesuite_admin-root .nls-table {
+	font-size: var(--nls-fs-body);
+}
+#nexulesuite_admin-root .nls-table th,
+#nexulesuite_admin-root .nls-table td {
+	padding: 12px 16px;
+	border-bottom: 1px solid var(--nls-border);
+}
+#nexulesuite_admin-root .nls-table thead th {
+	padding-top: 10px;
+	padding-bottom: 10px;
+}
+#nexulesuite_admin-root .nls-table tbody th {
+	background: transparent;
+	font-size: var(--nls-fs-body);
+	color: var(--nls-ink);
+}
+#nexulesuite_admin-root .nls-table tbody tr:last-child th {
+	border-bottom: 0;
+}
+#nexulesuite_admin-root .nls-table tbody tr.is-active th,
+#nexulesuite_admin-root .nls-table tbody tr.is-active td {
+	background: var(--nls-primary-soft);
+}
+
+/* ---- Sidebar ------------------------------------------------------------------------------ */
+#nexulesuite_admin-root .nexulesuite_sidebar-logo {
+	border-radius: var(--nls-radius-control);
+}
+#nexulesuite_admin-root .nexulesuite_sidebar-search input[type="search"] {
+	min-height: var(--nls-h-control);
+	background: var(--nls-surface);
+}
+#nexulesuite_admin-root .nexulesuite_sidebar-link {
+	padding: 0 10px;
+}
+#nexulesuite_admin-root .nexulesuite_sidebar-link.is-active,
+#nexulesuite_admin-root .nexulesuite_sidebar-link[aria-current="page"],
+#nexulesuite_admin-root .nexulesuite_sidebar-link.is-sub.is-active {
+	background: var(--nls-primary);
+	color: var(--nls-primary-ink);
+	font-weight: var(--nls-fw-semibold);
+	box-shadow: none;
+}
+#nexulesuite_admin-root .nexulesuite_sidebar-link.is-active svg,
+#nexulesuite_admin-root .nexulesuite_sidebar-link[aria-current="page"] svg,
+#nexulesuite_admin-root .nexulesuite_sidebar-link.is-sub.is-active svg {
+	color: inherit;
+}
+#nexulesuite_admin-root .nexulesuite_sidebar-link.is-active:hover,
+#nexulesuite_admin-root .nexulesuite_sidebar-link[aria-current="page"]:hover {
+	background: var(--nls-primary-hover);
+}
+#nexulesuite_admin-root .nexulesuite_sidebar-subnav {
+	margin: 2px 0 0 28px;
+	padding-left: 0;
+	border-left: 0;
+}
+#nexulesuite_admin-root .nexulesuite_sidebar-link.is-sub {
+	padding: 0 10px;
+	color: var(--nls-ink-2);
+}
+
+/* ---- Page header --------------------------------------------------------------------------- */
+#nexulesuite_admin-root .nls-page__header {
+	padding: 20px 28px;
+}
+#nexulesuite_admin-root .nls-page__body:not(.nls-page__body--flush) {
+	padding-left: 28px;
+	padding-right: 28px;
+}
+#nexulesuite_admin-root .nexulesuite_admin-header,
+#nexulesuite_admin-root .nls-actionbar {
+	padding-left: 28px;
+	padding-right: 28px;
+}
+#nexulesuite_admin-root .nls-page__icon {
+	flex-basis: 36px;
+	width: 36px;
+	height: 36px;
+	border-radius: var(--nls-radius-control);
+}
+#nexulesuite_admin-root .nls-page__icon svg {
+	width: 18px;
+	height: 18px;
+}
+#nexulesuite_admin-root .nls-page__subtitle {
+	font-size: var(--nls-fs-body);
+}
+#nexulesuite_admin-root .nexulesuite_header-cmdk kbd {
+	font-size: var(--nls-fs-caption);
+}
+
+/* ---- Action bar status ------------------------------------------------------------------------ */
+#nexulesuite_admin-root .nls-actionbar__meta {
+	font-size: var(--nls-fs-secondary);
+}
+#nexulesuite_admin-root .nls-actionbar__status.is-dirty::before {
+	background: var(--nls-amber-600);
+}
+
+/* ---- Phones: everything tapped is 44px high --------------------------------------------------- */
+@media (max-width: 782px) {
+	#nexulesuite_admin-root .nls-btn,
+	#nexulesuite_admin-root .nls-pill,
+	#nexulesuite_admin-root .nexulesuite_sidebar-link,
+	#nexulesuite_admin-root .nexulesuite_sidebar-link.is-collapsed,
+	#nexulesuite_admin-root .nexulesuite_sidebar-link.is-sub {
+		min-height: var(--nls-h-control-touch);
+	}
+	#nexulesuite_admin-root .nls-icon-btn {
+		width: var(--nls-h-control-touch);
+		height: var(--nls-h-control-touch);
+	}
+	#nexulesuite_admin-root .nls-page__header,
+	#nexulesuite_admin-root .nexulesuite_admin-header,
+	#nexulesuite_admin-root .nls-actionbar,
+	#nexulesuite_admin-root .nls-page__body:not(.nls-page__body--flush) {
+		padding-left: 16px;
+		padding-right: 16px;
+	}
+	#nexulesuite_admin-root .nexulesuite_sidebar-link.is-active,
+	#nexulesuite_admin-root .nexulesuite_sidebar-link[aria-current="page"] {
+		box-shadow: none;
+	}
+	#nexulesuite_admin-root .nexulesuite_sidebar-subnav {
+		margin: 0;
+	}
+}
+
+/* Activity log: seven columns, so the page link shortens to leave room for mail status and reference. */
+#nexulesuite_admin-root .nexulesuite_act-table .nexulesuite_act-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 120px;
+}

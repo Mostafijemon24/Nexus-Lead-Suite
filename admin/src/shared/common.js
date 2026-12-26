@@ -2,6 +2,7 @@ import mi from "react";
 import * as b from "react";
 import * as e from "react/jsx-runtime";
 import {
+  Accessibility as nlsAccIcon,
   AppWindow as yi,
   ArrowRight as qc,
   AtSign as Gc,
@@ -79,10 +80,10 @@ export class AdminErrorBoundary extends mi.Component {
       return e.jsx("div", {
         style: {
           minHeight: "100vh",
-          background: "#f6f7fb",
+          background: "#f4f5fa",
           padding: "32px",
           fontFamily: "system-ui, sans-serif",
-          color: "#1e293b",
+          color: "#1f2638",
           boxSizing: "border-box",
         },
         children: e.jsxs("div", {
@@ -90,7 +91,7 @@ export class AdminErrorBoundary extends mi.Component {
             maxWidth: "860px",
             margin: "0 auto",
             background: "#fff",
-            border: "2px solid #f43f5e",
+            border: "2px solid #c22a2a",
             borderRadius: "16px",
             boxShadow: "0 20px 44px -16px rgba(16,19,34,.25)",
             overflow: "hidden",
@@ -98,7 +99,7 @@ export class AdminErrorBoundary extends mi.Component {
           children: [
             e.jsxs("div", {
               style: {
-                background: "#f43f5e",
+                background: "#c22a2a",
                 color: "#fff",
                 padding: "16px 24px",
                 display: "flex",
@@ -131,20 +132,20 @@ export class AdminErrorBoundary extends mi.Component {
                   style: {
                     margin: "0 0 12px",
                     fontSize: "14px",
-                    color: "#475569",
+                    color: "#465063",
                   },
                   children:
                     "A JavaScript error interrupted this screen. Copy the details below when reporting the issue, then reload the page.",
                 }),
                 e.jsx("div", {
                   style: {
-                    background: "#fff1f2",
-                    border: "1px solid #fecdd3",
+                    background: "#fef1f0",
+                    border: "1px solid #f5bdb9",
                     borderRadius: "10px",
                     padding: "12px 14px",
                     fontFamily: "ui-monospace, monospace",
                     fontSize: "13px",
-                    color: "#be123c",
+                    color: "#a11f1f",
                     fontWeight: 700,
                     wordBreak: "break-word",
                   },
@@ -162,7 +163,7 @@ export class AdminErrorBoundary extends mi.Component {
                             cursor: "pointer",
                             fontSize: "12px",
                             fontWeight: 700,
-                            color: "#334155",
+                            color: "#323b4e",
                           },
                           children: "Stack trace",
                         }),
@@ -171,13 +172,13 @@ export class AdminErrorBoundary extends mi.Component {
                             marginTop: "8px",
                             maxHeight: "220px",
                             overflow: "auto",
-                            background: "#f8fafc",
-                            border: "1px solid #e2e8f0",
+                            background: "#f8f9fc",
+                            border: "1px solid #e1e5ef",
                             borderRadius: "10px",
                             padding: "12px",
                             fontSize: "11px",
                             lineHeight: 1.5,
-                            color: "#334155",
+                            color: "#323b4e",
                             whiteSpace: "pre-wrap",
                             wordBreak: "break-word",
                           },
@@ -197,7 +198,7 @@ export class AdminErrorBoundary extends mi.Component {
                             cursor: "pointer",
                             fontSize: "12px",
                             fontWeight: 700,
-                            color: "#334155",
+                            color: "#323b4e",
                           },
                           children: "Component stack",
                         }),
@@ -206,13 +207,13 @@ export class AdminErrorBoundary extends mi.Component {
                             marginTop: "8px",
                             maxHeight: "180px",
                             overflow: "auto",
-                            background: "#f8fafc",
-                            border: "1px solid #e2e8f0",
+                            background: "#f8f9fc",
+                            border: "1px solid #e1e5ef",
                             borderRadius: "10px",
                             padding: "12px",
                             fontSize: "11px",
                             lineHeight: 1.5,
-                            color: "#334155",
+                            color: "#323b4e",
                             whiteSpace: "pre-wrap",
                             wordBreak: "break-word",
                           },
@@ -227,7 +228,7 @@ export class AdminErrorBoundary extends mi.Component {
                   style: {
                     marginTop: "18px",
                     display: "inline-block",
-                    background: "#101322",
+                    background: "#151a2d",
                     color: "#fff",
                     border: "none",
                     borderRadius: "10px",
@@ -292,7 +293,7 @@ export const NAV_GROUPS = [
         {
           route: "accessibility",
           label: "Acc & Lang",
-          icon: id,
+          icon: nlsAccIcon,
         },
         {
           route: "settings",
@@ -706,14 +707,80 @@ export function PageFrame({
     ],
   });
 }
-export function StickyFooter({ actions: a = null, status: nlsStatus = null }) {
+/**
+ * True while `value` differs from what was last loaded or saved.
+ * `saved` is `{ value }` with what the last successful save stored. Edits made while that save was
+ * still running are not in it, so they keep counting as unsaved.
+ */
+export function useUnsaved(value, loading, saved) {
+  const now = JSON.stringify(value);
+  const [base, setBase] = b.useState(null);
+  b.useEffect(() => {
+    loading ? setBase(null) : setBase((prev) => (prev === null ? now : prev));
+  }, [loading, now]);
+  b.useEffect(() => {
+    saved && setBase(JSON.stringify(saved.value));
+  }, [saved]);
+  return !loading && base !== null && base !== now;
+}
+/* Pages with unsaved edits. Leaving one (sidebar, Back, closing the tab) asks first. */
+const nlsDirtyPages = new Set();
+export function useLeaveGuard(dirty) {
+  const key = b.useRef({});
+  b.useEffect(() => {
+    if (!dirty) return;
+    const token = key.current,
+      ask = (ev) => {
+        if (!nlsDirtyPages.size) return;
+        ev.preventDefault();
+        ev.returnValue = "";
+      };
+    nlsDirtyPages.add(token);
+    window.addEventListener("beforeunload", ask);
+    return () => {
+      nlsDirtyPages.delete(token);
+      window.removeEventListener("beforeunload", ask);
+    };
+  }, [dirty]);
+}
+export function releaseLeaveGuard() {
+  nlsDirtyPages.clear();
+}
+export function confirmLeave() {
+  return nlsDirtyPages.size
+    ? confirmDialog({
+        title: "Leave without saving?",
+        message: "Your changes on this page are not saved yet. They are lost if you leave now.",
+        confirmLabel: "Leave page",
+      })
+    : Promise.resolve(!0);
+}
+export const NLS_BAD_ANSWER = "The server did not send a usable answer. Reload the page and try again.";
+/** Reads a REST response. Anything but a successful JSON answer throws, so it can never pass for "empty". */
+export async function readRestJson(res) {
+  const json = await res.json().catch(() => null);
+  if (!res.ok || !json || json.success !== !0)
+    throw new Error((json && typeof json.message == "string" && json.message) || NLS_BAD_ANSWER);
+  return json;
+}
+/** Message for a page that could not load what is stored: it must not be saved over. */
+export function loadErrorText(err, what) {
+  const why = err && err.message ? String(err.message).replace(/([^.!?])$/, "$1.") + " " : "";
+  return `${why}Your saved ${what} could not be loaded, so saving is turned off to protect them. Reload the page to try again.`;
+}
+export function StickyFooter({ actions: a = null, status: nlsStatus = null, dirty: nlsDirty = !1 }) {
+  useLeaveGuard(nlsDirty);
   return e.jsxs("footer", {
     className: "nls-actionbar",
     children: [
       e.jsxs("div", {
         className: "nls-actionbar__meta",
         children: [
-          nlsStatus ? e.jsx("span", { className: "nls-actionbar__status", children: nlsStatus }) : null,
+          nlsDirty
+            ? e.jsx("span", { className: "nls-actionbar__status is-dirty", role: "status", children: "Unsaved changes" })
+            : nlsStatus
+              ? e.jsx("span", { className: "nls-actionbar__status", children: nlsStatus })
+              : null,
           e.jsxs("span", {
             children: [
               "Developed by ",
@@ -738,6 +805,7 @@ const nlsFocusableSelector =
  * Dialog accessibility: initial focus, Tab focus trap, Escape to close,
  * background scroll lock and focus restoration when the dialog closes.
  */
+const nlsOpenModals = [];
 export function useModalA11y(open, onClose) {
   const ref = b.useRef(null),
     closeRef = b.useRef(onClose);
@@ -758,8 +826,10 @@ export function useModalA11y(open, onClose) {
         } catch {}
       }, 0),
       onKey = (ev) => {
+        // With one dialog on top of another, only the top one answers the keyboard.
+        if (nlsOpenModals[nlsOpenModals.length - 1] !== panel) return;
         if (ev.key === "Escape") {
-          ev.stopPropagation();
+          ev.stopImmediatePropagation();
           typeof closeRef.current == "function" && closeRef.current();
           return;
         }
@@ -778,10 +848,12 @@ export function useModalA11y(open, onClose) {
       },
       prevOverflow = document.body.style.overflow;
     return (
+      nlsOpenModals.push(panel),
       document.addEventListener("keydown", onKey, !0),
       (document.body.style.overflow = "hidden"),
       () => {
         window.clearTimeout(timer);
+        nlsOpenModals.splice(nlsOpenModals.lastIndexOf(panel), 1);
         document.removeEventListener("keydown", onKey, !0);
         document.body.style.overflow = prevOverflow;
         if (previouslyFocused && typeof previouslyFocused.focus == "function")
@@ -821,6 +893,72 @@ export function ModalShell({
         }),
       })
     : null;
+}
+/* Delete / revoke / replace confirmations: the UI Kit's dialog instead of the browser's own box. */
+let nlsConfirmOpen = null;
+export function confirmDialog({ title, message, confirmLabel = "Delete" }) {
+  return nlsConfirmOpen
+    ? new Promise((done) => nlsConfirmOpen({ title, message, confirmLabel, done }))
+    : Promise.resolve(window.confirm([title, message].filter(Boolean).join("\n\n")));
+}
+export function ConfirmHost() {
+  const [ask, setAsk] = b.useState(null);
+  const titleId = b.useId();
+  b.useEffect(() => {
+    const open = (next) =>
+      setAsk((prev) => {
+        prev && prev.done(!1);
+        return next;
+      });
+    nlsConfirmOpen = open;
+    return () => {
+      nlsConfirmOpen === open && (nlsConfirmOpen = null);
+    };
+  }, []);
+  if (!ask) return null;
+  const answer = (value) => {
+    (setAsk(null), ask.done(value));
+  };
+  return e.jsxs(ModalShell, {
+    open: !0,
+    onClose: () => answer(!1),
+    labelledBy: titleId,
+    className: "nls-confirm",
+    children: [
+      e.jsxs("div", {
+        className: "nls-modal__header",
+        children: [
+          e.jsx("h3", { id: titleId, className: "nls-modal__title", children: ask.title }),
+          e.jsx("button", {
+            type: "button",
+            className: "nls-icon-btn",
+            "aria-label": "Close",
+            onClick: () => answer(!1),
+            children: e.jsx(_t, { "aria-hidden": "true" }),
+          }),
+        ],
+      }),
+      e.jsx("div", { className: "nls-modal__body", children: ask.message }),
+      e.jsxs("div", {
+        className: "nls-modal__footer",
+        children: [
+          e.jsx("button", {
+            type: "button",
+            className: "nls-btn nls-btn--secondary",
+            "data-autofocus": "",
+            onClick: () => answer(!1),
+            children: "Cancel",
+          }),
+          e.jsx("button", {
+            type: "button",
+            className: "nls-btn nls-btn--danger-solid",
+            onClick: () => answer(!0),
+            children: ask.confirmLabel,
+          }),
+        ],
+      }),
+    ],
+  });
 }
 export function ResultModal({
   open: a,
@@ -2014,6 +2152,7 @@ export function ColorField({ label: a, value: o, onChange: i }) {
           e.jsx("input", {
             type: "text",
             className: "chex",
+            "aria-label": `${a || "Color"} hex code`,
             value: t,
             spellCheck: !1,
             onChange: (u) => {
@@ -2041,7 +2180,7 @@ export function nlsFabPreview({ bg: a, text: o, label: i, iconSrc: d, icon: nlsI
       e.jsx("div", {
         className: "nexulesuite_a11y-fab-preview" + (d ? " has-img" : ""),
         style: {
-          background: a || "#0f766e",
+          background: a || "#3b3fd8",
           color: o || "#ffffff",
           width: nlsBtnPx + "px",
           height: nlsBtnPx + "px",
@@ -2439,7 +2578,7 @@ export function Md(a = 1) {
     },
     backgroundColor: "#ffffff",
     textColor: "#000000",
-    borderColor: "#cbd5e1",
+    borderColor: "#c9d0df",
     borderRadius: 6,
     borderWidth: 1,
     padding: 12,
@@ -2552,8 +2691,8 @@ function Ii(a = {}, { hasLeftIcon: o = !1, rightPadPx: i = 12 } = {}) {
     u = o ? d + 34 : d;
   return {
     backgroundColor: a.backgroundColor || "#ffffff",
-    color: a.textColor || "#0f172a",
-    borderColor: a.borderColor || "#e2e8f0",
+    color: a.textColor || "#151a2d",
+    borderColor: a.borderColor || "#e1e5ef",
     borderWidth: `${a.borderWidth ?? 1}px`,
     borderRadius: `${a.borderRadius ?? 8}px`,
     paddingTop: `${d}px`,
@@ -2643,8 +2782,8 @@ function qx({ placeholder: a, required: o, settings: i }) {
     p = Qe.useMemo(() => `file-${Date.now()}-${Math.random().toString(16).slice(2)}`, []),
     h = {
       backgroundColor: i.backgroundColor || "#ffffff",
-      color: i.textColor || "#0f172a",
-      borderColor: i.borderColor || "#e2e8f0",
+      color: i.textColor || "#151a2d",
+      borderColor: i.borderColor || "#e1e5ef",
       borderWidth: `${i.borderWidth ?? 1}px`,
       borderRadius: `${i.borderRadius ?? 8}px`,
       padding: `${i.padding ?? 12}px`,
@@ -3155,7 +3294,7 @@ function Hd(a) {
 // Builds the document shown in the preview frame: the site's own styles and scripts around the
 // form markup the server rendered, so the admin sees what a visitor sees. Submitting is answered
 // inside the frame and never reaches the site.
-function buildFormPreviewDoc(a) {
+export function buildFormPreviewDoc(a) {
   const o =
     '<script>(function(){var f=window.fetch;window.fetch=function(u){var s=String((u&&u.url)||u||"");' +
     'if(s.indexOf("admin-ajax.php")>-1){return Promise.resolve(new Response(JSON.stringify({success:true,' +
@@ -3258,9 +3397,9 @@ export function FormPreviewModal({ isOpen: a, onClose: o, form: i }) {
   const P = (i == null ? void 0 : i.styling) || {},
     M = {
       "--nexus-st-form-bg": P.backgroundColor || "#ffffff",
-      "--nexus-st-form-text": P.textColor || "#1e293b",
-      "--nexus-st-btn": P.buttonColor || "#7c3aed",
-      "--nexus-st-stepper": P.stepperColor || P.buttonColor || "#7c3aed",
+      "--nexus-st-form-text": P.textColor || "#1f2638",
+      "--nexus-st-btn": P.buttonColor || "#3b3fd8",
+      "--nexus-st-stepper": P.stepperColor || P.buttonColor || "#3b3fd8",
     };
   return v.jsxs(ModalShell, {
     open: !0,
@@ -3497,7 +3636,7 @@ export function FormPreviewModal({ isOpen: a, onClose: o, form: i }) {
                                   ? "border-slate-200 bg-slate-50 text-slate-400"
                                   : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50",
                               ].join(" "),
-                              children: "Previous",
+                              children: "Back",
                             }),
                             v.jsx("button", {
                               type: "button",
@@ -3511,7 +3650,7 @@ export function FormPreviewModal({ isOpen: a, onClose: o, form: i }) {
                                 "flex-1 rounded-lg px-4 py-3 text-sm font-semibold text-white",
                                 (h < d.length - 1, "bg-violet-600 hover:bg-violet-700"),
                               ].join(" "),
-                              children: h < d.length - 1 ? "Next" : (i == null ? void 0 : i.submitBtnText) || "Submit",
+                              children: h < d.length - 1 ? "Continue" : (i == null ? void 0 : i.submitBtnText) || "Submit",
                             }),
                           ],
                         })
@@ -4078,68 +4217,68 @@ function nlsPatchFormField(a, o, i) {
 }
 export const DEFAULT_FORM_STYLING = {
     backgroundColor: "#ffffff",
-    textColor: "#1e293b",
-    buttonColor: "#7c3aed",
-    stepperColor: "#7c3aed",
-    primaryColor: "#7c3aed",
-    fieldFontSize: 14,
+    textColor: "#151a2d",
+    buttonColor: "#3b3fd8",
+    stepperColor: "#3b3fd8",
+    primaryColor: "#3b3fd8",
+    fieldFontSize: 16,
     labelFontSize: 13,
-    placeholderFontSize: 14,
-    fieldGap: 16,
-    rowGap: 16,
+    placeholderFontSize: 16,
+    fieldGap: 18,
+    rowGap: 18,
     columnGap: 16,
     labelSpacing: 6,
     fieldBackgroundColor: "#ffffff",
-    fieldTextColor: "#000000",
-    fieldBorderColor: "#cbd5e1",
+    fieldTextColor: "#151a2d",
+    fieldBorderColor: "#8590a3",
     fieldBorderWidth: 1,
     fieldBorderStyle: "solid",
-    fieldBorderRadius: 6,
+    fieldBorderRadius: 8,
     fieldPadding: 12,
     fieldFontWeight: "500",
     fieldShadow: "none",
-    formShadow: "0 2px 8px rgba(15, 23, 42, 0.07)",
-    focusBorderColor: "#7c3aed",
-    focusShadow: "0 0 0 3px rgba(124, 58, 237, 0.25)",
-    errorBorderColor: "#dc2626",
+    formShadow: "0 2px 8px rgba(21, 26, 45, 0.07)",
+    focusBorderColor: "#3b3fd8",
+    focusShadow: "0 0 0 3px rgba(59, 63, 216, 0.30)",
+    errorBorderColor: "#c22a2a",
     autoStack: true,
     stackBreakpoint: 640,
     labelFontFamily: "inherit",
     labelFontWeight: "600",
     labelLineHeight: "1.4",
-    labelColor: "#334155",
+    labelColor: "#323b4e",
     labelFontSizeTablet: 0,
     labelFontSizeMobile: 0,
     placeholderFontFamily: "inherit",
     placeholderFontWeight: "400",
     placeholderLineHeight: "1.4",
-    placeholderColor: "#94a3b8",
+    placeholderColor: "#6b7280",
     placeholderFontSizeTablet: 0,
     placeholderFontSizeMobile: 0,
     inputFontFamily: "inherit",
-    inputFontSize: 14,
+    inputFontSize: 16,
     inputFontWeight: "500",
     inputLineHeight: "1.45",
-    inputColor: "#000000",
+    inputColor: "#151a2d",
     inputFontSizeTablet: 0,
     inputFontSizeMobile: 0,
     descFontFamily: "inherit",
     descFontSize: 12,
     descFontWeight: "400",
     descLineHeight: "1.45",
-    descColor: "#64748b",
+    descColor: "#5b6778",
     descFontSizeTablet: 0,
     descFontSizeMobile: 0,
     errorFontFamily: "inherit",
     errorFontSize: 12,
     errorFontWeight: "500",
     errorLineHeight: "1.4",
-    errorColor: "#dc2626",
+    errorColor: "#c22a2a",
     successFontFamily: "inherit",
     successFontSize: 14,
     successFontWeight: "600",
     successLineHeight: "1.45",
-    successColor: "#16a34a",
+    successColor: "#0b7a55",
     rowGapTablet: 0,
     rowGapMobile: 0,
     columnGapTablet: 0,
@@ -4219,6 +4358,7 @@ export function normalizeForm(a) {
     crmWebhookUrl: "",
     published: !0,
     ...a,
+    name: ["string", "number"].includes(typeof (a == null ? void 0 : a.name)) ? String(a.name) : "Untitled Form",
     styling: {
       ...DEFAULT_FORM_STYLING,
       ...((a == null ? void 0 : a.styling) || {}),
@@ -4247,11 +4387,10 @@ function pf() {
     ],
   };
 }
-export function Jd(a) {
-  const o = new Set((a || []).map((d) => d.id));
-  let i = ((a == null ? void 0 : a.length) || 0) + 1;
-  for (; o.has(`form-${i}`); ) i += 1;
-  return `form-${i}`;
+/** Next form id. `last` is the highest number ever saved: a deleted form's shortcode must not come back as another form. */
+export function Jd(a, last = 0) {
+  const used = (a || []).map((d) => Number((/^form-(\d{1,9})$/.exec((d && d.id) || "") || [])[1]) || 0);
+  return `form-${Math.max(Number(last) || 0, ...used) + 1}`;
 }
 export function formFromTemplate(a, o) {
   const i = pf();
@@ -4456,6 +4595,57 @@ export function TemplateCard({ icon: a, name: o, tagline: i, fields: d, onClick:
     ],
   });
 }
+/*
+ * Settings are loaded and saved as a whole. The server sends a short fingerprint with what a page loads;
+ * it goes back with the save, and the server refuses the save when somebody changed them in between.
+ */
+const nlsRevs = {};
+export function forgetRevisions() {
+  for (const k in nlsRevs) delete nlsRevs[k];
+}
+/**
+ * fetch() for the plugin's own routes. `nlsPart`: this call holds only a few of the settings another part of
+ * the page holds in full, so it neither checks nor replaces that part's fingerprint.
+ */
+export async function revFetch(url, opts = {}) {
+  const { nlsPart, ...init } = opts;
+  const loads = !init.method || init.method === "GET";
+  const send = (check) => {
+    const known = Object.entries(nlsRevs)
+      .map((r) => r.join(":"))
+      .join(",");
+    return fetch(url, !check || !known ? init : { ...init, headers: { ...init.headers, "X-NLS-Revisions": known } });
+  };
+  let res = await send(!loads && !nlsPart),
+    forced = !1;
+  if (res.status === 409) {
+    const why = await res
+      .clone()
+      .json()
+      .catch(() => null);
+    if (
+      why &&
+      why.code === "nexulesuite_changed_elsewhere" &&
+      (await confirmDialog({
+        title: "Changed somewhere else",
+        message:
+          "These settings were changed in another tab or by someone else after you opened this page. Saving now replaces those changes with what is on your screen.",
+        confirmLabel: "Replace them",
+      }))
+    ) {
+      forced = !0;
+      res = await send(!1);
+    }
+  }
+  if (res.ok)
+    for (const part of (res.headers.get("X-NLS-Revisions") || "").split(",")) {
+      const [name, before, after] = part.split(":");
+      if (!before) continue;
+      if (!after) nlsPart || (nlsRevs[name] = before);
+      else if (forced || nlsRevs[name] === before) nlsRevs[name] = after;
+    }
+  return res;
+}
 export async function restFetch(a, o = {}) {
   var h, x, f;
   const d =
@@ -4463,7 +4653,7 @@ export async function restFetch(a, o = {}) {
         /\/$/,
         "",
       ) + a,
-    u = await fetch(d, {
+    u = await revFetch(d, {
       ...o,
       headers: {
         "Content-Type": "application/json",
@@ -4479,13 +4669,14 @@ export async function restFetch(a, o = {}) {
       `Request failed (${u.status})`;
     throw new Error(S);
   }
+  if (!p || typeof p != "object" || p.success === !1) throw new Error((p && p.message) || NLS_BAD_ANSWER);
   return p;
 }
 export const settingsFetch = async (a, o = {}) => {
     var h, x;
     const i = ((h = window == null ? void 0 : window.nexulesuite_Admin) == null ? void 0 : h.restUrl) || "",
       d = ((x = window == null ? void 0 : window.nexulesuite_Admin) == null ? void 0 : x.nonce) || "",
-      u = await fetch(`${i}nexulesuite_/v1${a}`, {
+      u = await revFetch(`${i}nexulesuite_/v1${a}`, {
         credentials: "same-origin",
         headers: {
           "Content-Type": "application/json",
@@ -4529,12 +4720,12 @@ export const useGoogleFontLink = (a, o) => {},
                 className: "p-2 rounded-tile shrink-0",
                 style: a
                   ? {
-                      background: "#eef2ff",
-                      color: "#4f46e5",
+                      background: "#eef0fe",
+                      color: "#3b3fd8",
                     }
                   : {
-                      background: "#f1f5f9",
-                      color: "#94a3b8",
+                      background: "#f1f3f9",
+                      color: "#8590a3",
                     },
                 children: e.jsx(u, {
                   size: 18,
@@ -4579,7 +4770,7 @@ export const useGoogleFontLink = (a, o) => {},
               width: 38,
               height: 22,
               borderRadius: 999,
-              background: a ? "#4f46e5" : "#cfd4de",
+              background: a ? "#3b3fd8" : "#8590a3",
               position: "relative",
               display: "block",
               transition: "background .18s",

@@ -77,6 +77,17 @@ final class Data_Bundle {
 	);
 
 	/**
+	 * Keys that describe this installation, so an import leaves them alone.
+	 *
+	 * @var array<int,string>
+	 */
+	private const SITE_STATE_KEYS = array(
+		'nexulesuite_db_version',
+		'nexulesuite_ca_rw_ok',
+		'nexulesuite_erase_on_uninstall',
+	);
+
+	/**
 	 * Sanitizes an imported email-templates option so arbitrary CSS/JS/HTML in an
 	 * uploaded bundle cannot be stored (mirrors the REST save-path allowlist).
 	 *
@@ -132,7 +143,8 @@ final class Data_Bundle {
 		}
 
 		$upload = wp_upload_dir();
-		$tables = self::safe_collect_tables();
+		// Let a read failure stop the export: a backup with silently empty tables would erase data on import.
+		$tables = self::collect_tables();
 
 		$options_for_media = $options;
 		$options_out       = $options;
@@ -289,24 +301,6 @@ final class Data_Bundle {
 	private static function load_table_stores(): void {
 		require_once nexulesuite_PLUGIN_DIR . 'core/class-chat-store.php';
 		require_once nexulesuite_PLUGIN_DIR . 'core/class-vector-store.php';
-	}
-
-	/**
-	 * @return array<string,array<int,array<string,mixed>>>
-	 */
-	private static function safe_collect_tables(): array {
-		try {
-			return self::collect_tables();
-		} catch ( \Throwable $e ) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedCatch
-			unset( $e );
-
-			return array(
-				'interactions' => array(),
-				'submissions'  => array(),
-				'chat_logs'    => array(),
-				'ai_vectors'   => array(),
-			);
-		}
 	}
 
 	/**
@@ -529,8 +523,12 @@ final class Data_Bundle {
 
 		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.DirectDatabaseQuery.DirectQuery,PluginCheck.Security.DirectDB.UnescapedDBParameter -- table name validated by regex above.
 		$rows = $wpdb->get_results( "SELECT * FROM {$table}", ARRAY_A );
+		if ( ! is_array( $rows ) || '' !== (string) $wpdb->last_error ) {
+			// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- caught by the REST handler, never printed.
+			throw new \RuntimeException( 'Could not read table ' . $table . '.' );
+		}
 
-		return is_array( $rows ) ? $rows : array();
+		return $rows;
 	}
 
 	/**
@@ -581,6 +579,8 @@ final class Data_Bundle {
 	private static function collect_embedded_media( array $options, array $tables ): array {
 		$url_bag = array();
 		self::walk_collect_upload_urls( $options, $url_bag );
+		// Activity and chat rows hold visitor-supplied page URLs, never plugin media.
+		unset( $tables['interactions'], $tables['chat_logs'] );
 		self::walk_collect_upload_urls( $tables, $url_bag );
 
 		$by_rel = array();
@@ -866,14 +866,30 @@ final class Data_Bundle {
 			return null;
 		}
 
+		// Only types this site accepts as uploads: an import refuses everything else anyway.
 		$type = wp_check_filetype( $abs_path );
 		$mime = is_array( $type ) ? (string) ( $type['type'] ?? '' ) : '';
+		if ( '' === $mime ) {
+			return null;
+		}
 
 		return array(
 			'relative' => $relative,
 			'absolute' => $abs_path,
-			'mime'     => '' !== $mime ? $mime : 'application/octet-stream',
+			'mime'     => $mime,
 		);
+	}
+
+	/**
+	 * Normalizes a path below the uploads folder; null when it tries to leave that folder.
+	 *
+	 * @param string $sub Path after the uploads base.
+	 * @return string|null
+	 */
+	private static function safe_upload_relative_path( string $sub ): ?string {
+		$sub = ltrim( wp_normalize_path( str_replace( '\\', '/', $sub ) ), '/' );
+
+		return ( '' === $sub || 0 !== validate_file( $sub ) ) ? null : $sub;
 	}
 
 	private static function relative_path_from_upload_url( string $url ): ?string {
@@ -887,7 +903,7 @@ final class Data_Bundle {
 		if ( is_string( $base ) && '' !== $base && strpos( $parsed, $base ) === 0 ) {
 			$sub = substr( $parsed, strlen( $base ) );
 
-			return ltrim( wp_normalize_path( str_replace( '\\', '/', $sub ) ), '/' );
+			return self::safe_upload_relative_path( $sub );
 		}
 
 		$marker = '/wp-content/uploads/';
@@ -895,7 +911,7 @@ final class Data_Bundle {
 		if ( false !== $pos ) {
 			$sub = substr( $parsed, $pos + strlen( $marker ) );
 
-			return ltrim( wp_normalize_path( str_replace( '\\', '/', $sub ) ), '/' );
+			return self::safe_upload_relative_path( $sub );
 		}
 
 		return null;
@@ -948,6 +964,21 @@ final class Data_Bundle {
 
 		$opts = $bundle['options'];
 
+		// Check every table before anything is written, so a damaged file cannot wipe stored records.
+		$tables_in = $bundle['tables'] ?? array();
+		$tables_ok = is_array( $tables_in );
+		foreach ( $tables_ok ? array( 'interactions', 'submissions', 'chat_logs', 'ai_vectors' ) : array() as $table_key ) {
+			if ( ! array_key_exists( $table_key, $tables_in ) ) {
+				continue;
+			}
+			if ( ! is_array( $tables_in[ $table_key ] ) || count( array_filter( $tables_in[ $table_key ], 'is_array' ) ) !== count( $tables_in[ $table_key ] ) ) {
+				$tables_ok = false;
+			}
+		}
+		if ( ! $tables_ok ) {
+			return new \WP_Error( 'nexulesuite_bundle_tables', __( 'The records in this export file are damaged. Nothing was changed.', 'nexus-lead-suite' ), array( 'status' => 400 ) );
+		}
+
 		try {
 			self::ensure_tables_exist();
 		} catch ( \Throwable $e ) {
@@ -957,8 +988,6 @@ final class Data_Bundle {
 				array( 'status' => 500 )
 			);
 		}
-
-		$tables_in = isset( $bundle['tables'] ) && is_array( $bundle['tables'] ) ? $bundle['tables'] : array();
 
 		$media_items = isset( $bundle['media'] ) && is_array( $bundle['media'] ) ? $bundle['media'] : array();
 		$imported    = self::import_media_items( $media_items );
@@ -986,7 +1015,12 @@ final class Data_Bundle {
 		$opts      = self::deep_apply_url_map( $opts, $url_map );
 		$tables_in = self::deep_apply_url_map( $tables_in, $url_map );
 
-		foreach ( self::OPTION_KEYS as $key ) {
+		$db_err = self::restore_all_tables( $tables_in );
+		if ( is_wp_error( $db_err ) ) {
+			return $db_err;
+		}
+
+		foreach ( array_diff( self::OPTION_KEYS, self::SITE_STATE_KEYS ) as $key ) {
 			if ( ! array_key_exists( $key, $opts ) ) {
 				delete_option( $key );
 				continue;
@@ -1007,6 +1041,9 @@ final class Data_Bundle {
 			update_option( $key, $val, false );
 		}
 
+		require_once nexulesuite_PLUGIN_DIR . 'core/class-activator.php';
+		Activator::encrypt_captcha_secrets();
+
 		$extra_opts = isset( $bundle['extra_options'] ) && is_array( $bundle['extra_options'] ) ? $bundle['extra_options'] : array();
 		$extra_opts = self::deep_apply_url_map( $extra_opts, $url_map );
 		foreach ( $extra_opts as $xkey => $xval ) {
@@ -1023,95 +1060,14 @@ final class Data_Bundle {
 			update_option( $xkey, $xval, false );
 		}
 
-		$db_err = self::restore_table(
-			Activities_Store::table(),
-			isset( $tables_in['interactions'] ) && is_array( $tables_in['interactions'] ) ? $tables_in['interactions'] : array(),
-			array(
-				'id'           => '%d',
-				'session_key'  => '%s',
-				'event_type'   => '%s',
-				'target_key'   => '%s',
-				'page_url'     => '%s',
-				'referrer_url' => '%s',
-				'meta'         => '%s',
-				'ip_hash'      => '%s',
-				'ua_hash'      => '%s',
-				'created_at'   => '%s',
-			)
-		);
-		if ( is_wp_error( $db_err ) ) {
-			return $db_err;
-		}
-
-		global $wpdb;
-		$submissions = $wpdb->prefix . 'nexulesuite_submissions';
-		$db_err        = self::restore_table(
-			$submissions,
-			isset( $tables_in['submissions'] ) && is_array( $tables_in['submissions'] ) ? $tables_in['submissions'] : array(),
-			array(
-				'id'         => '%d',
-				'form_key'   => '%s',
-				'status'     => '%s',
-				'payload'    => '%s',
-				'ip_hash'    => '%s',
-				'ua_hash'    => '%s',
-				'created_at' => '%s',
-				'updated_at' => '%s',
-			)
-		);
-		if ( is_wp_error( $db_err ) ) {
-			return $db_err;
-		}
-
-		$db_err = self::restore_table(
-			Chat_Store::table(),
-			isset( $tables_in['chat_logs'] ) && is_array( $tables_in['chat_logs'] ) ? $tables_in['chat_logs'] : array(),
-			array(
-				'id'         => '%d',
-				'session_id' => '%s',
-				'question'   => '%s',
-				'answer'     => '%s',
-				'sources'    => '%s',
-				'has_image'  => '%d',
-				'intent'     => '%s',
-				'sentiment'  => '%s',
-				'page_url'   => '%s',
-				'ip_hash'    => '%s',
-				'ua_hash'    => '%s',
-				'created_at' => '%s',
-			)
-		);
-		if ( is_wp_error( $db_err ) ) {
-			return $db_err;
-		}
-
-		$vector_rows = isset( $tables_in['ai_vectors'] ) && is_array( $tables_in['ai_vectors'] ) ? $tables_in['ai_vectors'] : array();
-		$db_err        = self::restore_table(
-			Vector_Store::table(),
-			self::decode_vector_rows_from_json( $vector_rows ),
-			array(
-				'id'          => '%d',
-				'doc_id'      => '%s',
-				'chunk_index' => '%d',
-				'source_type' => '%s',
-				'source_ref'  => '%s',
-				'title'       => '%s',
-				'url'         => '%s',
-				'content'     => '%s',
-				'embedding'   => '%s',
-				'dims'        => '%d',
-				'created_at'  => '%s',
-			)
-		);
-		if ( is_wp_error( $db_err ) ) {
-			return $db_err;
-		}
-
 		/*
 		 * Full replace: remove orphan nexulesuite_* extras that existed on this site but were not in
 		 * the export (tracked keys + extra_options). Otherwise old data merges with the import.
 		 */
 		self::purge_extra_options_not_in_bundle( $bundle );
+
+		// The imported report slug needs fresh rewrite rules; the next page load rebuilds them.
+		delete_option( 'nexulesuite_ca_rw_ok' );
 
 		if ( function_exists( 'wp_cache_flush' ) ) {
 			wp_cache_flush();
@@ -1235,9 +1191,13 @@ final class Data_Bundle {
 				);
 			}
 
-			if ( false !== strpos( $rel_raw, '..' ) ) {
-				return new \WP_Error( 'nexulesuite_import_media_path', __( 'Unsafe media relative path.', 'nexus-lead-suite' ), array( 'status' => 400 ) );
+			// Never write outside the target folder. Skip the file instead of refusing the whole backup:
+			// versions before 1.3.02 could export such an entry.
+			if ( 0 !== validate_file( $rel_raw ) ) {
+				continue;
 			}
+			// A backup of a site that was itself restored must not nest the folder again.
+			$rel_raw = (string) preg_replace( '#^(?:nexus-lead-suite/)+#', '', $rel_raw );
 
 			// phpcs:disable WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode
 			$bytes = base64_decode( $b64, true );
@@ -1271,72 +1231,83 @@ final class Data_Bundle {
 				);
 			}
 
-			wp_mkdir_p( $dir );
-
-			if ( ! $wp_filesystem->put_contents( $dest, $bytes, FS_CHMOD_FILE ) ) {
+			$mime = (string) $type_check['type'];
+			if ( in_array( $mime, array( 'image/jpeg', 'image/png', 'image/gif', 'image/webp' ), true ) && false === @getimagesizefromstring( $bytes ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- damaged data only means "not an image".
 				return new \WP_Error(
-					'nexulesuite_import_media_write',
+					'nexulesuite_media_content',
 					sprintf(
 						/* translators: %s: file name */
-						__( 'Could not write file: %s', 'nexus-lead-suite' ),
+						__( 'This file in the backup is not a valid image: %s', 'nexus-lead-suite' ),
 						basename( $dest )
 					),
-					array( 'status' => 500 )
+					array( 'status' => 400 )
 				);
 			}
 
-			if ( isset( $item['mime_type'] ) && is_string( $item['mime_type'] ) && '' !== trim( $item['mime_type'] ) ) {
-				$mime = sanitize_mime_type( (string) $item['mime_type'] );
-				if ( '' === $mime ) {
-					$check = wp_check_filetype( $dest );
-					$mime  = is_array( $check ) ? (string) ( $check['type'] ?? '' ) : '';
+			wp_mkdir_p( $dir );
+
+			// The same file from an earlier import is reused; a different file is never overwritten.
+			$post_id = 0;
+			if ( is_file( $dest ) ) {
+				if ( hash_equals( md5( $bytes ), (string) md5_file( $dest ) ) ) {
+					$post_id = (int) attachment_url_to_postid( trailingslashit( (string) $upload['baseurl'] ) . 'nexus-lead-suite/' . $rel_raw );
+				} else {
+					$dest = wp_normalize_path( $dir . '/' . wp_unique_filename( $dir, basename( $dest ) ) );
 				}
-			} else {
-				$check = wp_check_filetype( $dest );
-				$mime  = is_array( $check ) ? (string) ( $check['type'] ?? '' ) : '';
-			}
-			if ( '' === $mime ) {
-				$mime = 'application/octet-stream';
 			}
 
-			$post_id = wp_insert_attachment(
-				array(
-					'post_mime_type' => $mime,
-					'post_title'     => sanitize_text_field( pathinfo( basename( $dest ), PATHINFO_FILENAME ) ),
-					'post_content'   => '',
-					'post_status'    => 'inherit',
-				),
-				$dest,
-				0
-			);
+			if ( 0 === $post_id ) {
+				if ( ! $wp_filesystem->put_contents( $dest, $bytes, FS_CHMOD_FILE ) ) {
+					return new \WP_Error(
+						'nexulesuite_import_media_write',
+						sprintf(
+							/* translators: %s: file name */
+							__( 'Could not write file: %s', 'nexus-lead-suite' ),
+							basename( $dest )
+						),
+						array( 'status' => 500 )
+					);
+				}
 
-			if ( ! is_numeric( $post_id ) || (int) $post_id <= 0 ) {
-				return new \WP_Error( 'nexulesuite_attachment_failed', __( 'Could not register media in the Media Library.', 'nexus-lead-suite' ), array( 'status' => 500 ) );
-			}
-
-			$post_id = (int) $post_id;
-
-			$meta_gen = false;
-			try {
-				$meta_gen = wp_generate_attachment_metadata( $post_id, $dest );
-			} catch ( \Throwable $e ) {
-				// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
-				error_log( 'Nexus Lead Suite import: wp_generate_attachment_metadata failed: ' . $e->getMessage() );
-			}
-			if ( is_array( $meta_gen ) ) {
-				wp_update_attachment_metadata( $post_id, $meta_gen );
-			} else {
-				$relative_wp = _wp_relative_upload_path( $dest );
-				$meta_fb     = array(
-					'file'  => is_string( $relative_wp ) ? $relative_wp : basename( $dest ),
-					'sizes' => array(),
+				$post_id = wp_insert_attachment(
+					array(
+						'post_mime_type' => $mime,
+						'post_title'     => sanitize_text_field( pathinfo( basename( $dest ), PATHINFO_FILENAME ) ),
+						'post_content'   => '',
+						'post_status'    => 'inherit',
+					),
+					$dest,
+					0
 				);
-				$dims = wp_getimagesize( $dest );
-				if ( is_array( $dims ) && isset( $dims[0], $dims[1] ) ) {
-					$meta_fb['width']  = (int) $dims[0];
-					$meta_fb['height'] = (int) $dims[1];
+
+				if ( ! is_numeric( $post_id ) || (int) $post_id <= 0 ) {
+					return new \WP_Error( 'nexulesuite_attachment_failed', __( 'Could not register media in the Media Library.', 'nexus-lead-suite' ), array( 'status' => 500 ) );
 				}
-				wp_update_attachment_metadata( $post_id, $meta_fb );
+
+				$post_id = (int) $post_id;
+
+				$meta_gen = false;
+				try {
+					$meta_gen = wp_generate_attachment_metadata( $post_id, $dest );
+				} catch ( \Throwable $e ) {
+					// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
+					error_log( 'Nexus Lead Suite import: wp_generate_attachment_metadata failed: ' . $e->getMessage() );
+				}
+				if ( is_array( $meta_gen ) ) {
+					wp_update_attachment_metadata( $post_id, $meta_gen );
+				} else {
+					$relative_wp = _wp_relative_upload_path( $dest );
+					$meta_fb     = array(
+						'file'  => is_string( $relative_wp ) ? $relative_wp : basename( $dest ),
+						'sizes' => array(),
+					);
+					$dims = wp_getimagesize( $dest );
+					if ( is_array( $dims ) && isset( $dims[0], $dims[1] ) ) {
+						$meta_fb['width']  = (int) $dims[0];
+						$meta_fb['height'] = (int) $dims[1];
+					}
+					wp_update_attachment_metadata( $post_id, $meta_fb );
+				}
 			}
 
 			$new_url = wp_get_attachment_url( $post_id );
@@ -1477,6 +1448,101 @@ final class Data_Bundle {
 	}
 
 	/**
+	 * Replaces the tables present in the bundle inside one transaction: all of them or none.
+	 *
+	 * A table the file does not mention keeps its rows.
+	 *
+	 * @param array<string,array<int,array<string,mixed>>> $tables_in Checked table rows by key.
+	 * @return true|\WP_Error
+	 */
+	private static function restore_all_tables( array $tables_in ) {
+		global $wpdb;
+
+		$specs = array(
+			'interactions' => array(
+				Activities_Store::table(),
+				array(
+					'id'           => '%d',
+					'session_key'  => '%s',
+					'event_type'   => '%s',
+					'target_key'   => '%s',
+					'page_url'     => '%s',
+					'referrer_url' => '%s',
+					'meta'         => '%s',
+					'ip_hash'      => '%s',
+					'ua_hash'      => '%s',
+					'created_at'   => '%s',
+				),
+			),
+			'submissions'  => array(
+				$wpdb->prefix . 'nexulesuite_submissions',
+				array(
+					'id'         => '%d',
+					'form_key'   => '%s',
+					'status'     => '%s',
+					'payload'    => '%s',
+					'ip_hash'    => '%s',
+					'ua_hash'    => '%s',
+					'created_at' => '%s',
+					'updated_at' => '%s',
+				),
+			),
+			'chat_logs'    => array(
+				Chat_Store::table(),
+				array(
+					'id'         => '%d',
+					'session_id' => '%s',
+					'question'   => '%s',
+					'answer'     => '%s',
+					'sources'    => '%s',
+					'has_image'  => '%d',
+					'intent'     => '%s',
+					'sentiment'  => '%s',
+					'page_url'   => '%s',
+					'ip_hash'    => '%s',
+					'ua_hash'    => '%s',
+					'created_at' => '%s',
+				),
+			),
+			'ai_vectors'   => array(
+				Vector_Store::table(),
+				array(
+					'id'          => '%d',
+					'doc_id'      => '%s',
+					'chunk_index' => '%d',
+					'source_type' => '%s',
+					'source_ref'  => '%s',
+					'title'       => '%s',
+					'url'         => '%s',
+					'content'     => '%s',
+					'embedding'   => '%s',
+					'dims'        => '%d',
+					'created_at'  => '%s',
+				),
+			),
+		);
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- import restore.
+		$wpdb->query( 'START TRANSACTION' );
+		foreach ( $specs as $table_key => $spec ) {
+			if ( ! array_key_exists( $table_key, $tables_in ) ) {
+				continue;
+			}
+			$rows = 'ai_vectors' === $table_key ? self::decode_vector_rows_from_json( $tables_in[ $table_key ] ) : $tables_in[ $table_key ];
+			$done = self::restore_table( $spec[0], $rows, $spec[1] );
+			if ( is_wp_error( $done ) ) {
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- import restore.
+				$wpdb->query( 'ROLLBACK' );
+				return $done;
+			}
+		}
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- import restore.
+		$wpdb->query( 'COMMIT' );
+
+		return true;
+	}
+
+	/**
 	 * @param string                               $table   Full prefixed table name.
 	 * @param array<int,array<string,mixed>>       $rows    Rows.
 	 * @param array<string,string>                 $columns Map column => $wpdb format.
@@ -1496,11 +1562,11 @@ final class Data_Bundle {
 		}
 
 		try {
+			// DELETE, not TRUNCATE: TRUNCATE commits at once and could not be rolled back.
 			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.DirectDatabaseQuery.DirectQuery,PluginCheck.Security.DirectDB.UnescapedDBParameter -- table name validated by regex above; import restore.
-			$trunc = $wpdb->query( "TRUNCATE TABLE {$table}" );
-			if ( false === $trunc ) {
-				// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.DirectDatabaseQuery.DirectQuery,PluginCheck.Security.DirectDB.UnescapedDBParameter -- table name validated by regex above; import restore.
-				$wpdb->query( "DELETE FROM {$table}" );
+			if ( false === $wpdb->query( "DELETE FROM {$table}" ) ) {
+				// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- caught just below.
+				throw new \RuntimeException( (string) $wpdb->last_error );
 			}
 		} catch ( \Throwable $e ) {
 			// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log

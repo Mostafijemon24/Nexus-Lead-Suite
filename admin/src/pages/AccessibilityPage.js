@@ -15,7 +15,7 @@ import {
   PanelsTopLeft as Si,
   Phone as ld,
   Save as bn,
-  Settings as id,
+  Accessibility as id,
   Target as dd,
   User as Fa,
 } from "lucide-react";
@@ -25,7 +25,9 @@ import {
   DisplayConditions,
   PageFrame,
   Sf,
+  loadErrorText,
   StickyFooter,
+  useUnsaved,
   SuccessModal,
   Tooltip,
   nlsFabPreview,
@@ -44,8 +46,8 @@ function nlsDockPreview(props) {
   const Praw = parseInt(a.gap, 10);
   const P = Math.max(0, Math.min(100, Number.isFinite(Praw) ? Praw : 10));
   const M = ((window.nexulesuite_Admin || {}).pluginUrl || "") + "public/images/";
-  const T = a.a11yIcon || M + "accessibility-icon.png";
-  const F = a.langIcon || M + "translate-icon.png";
+  const T = a.a11yIcon || M + "accessibility-icon.svg";
+  const F = a.langIcon || M + "translate-icon.svg";
   const order = Array.isArray(a.order) && a.order.length ? a.order : ["custom", "chat", "language", "accessibility"];
   const mkBtn = (bg, tx, child, key) =>
     e.jsx(
@@ -55,7 +57,7 @@ function nlsDockPreview(props) {
         style: {
           width: S + "px",
           height: S + "px",
-          background: bg || "#0f766e",
+          background: bg || "#3b3fd8",
           color: tx || "#ffffff",
           "--nls-fab-preview-icon": y + "px",
         },
@@ -73,7 +75,7 @@ function nlsDockPreview(props) {
       const Icon = ic && ic.I;
       buttons.push(
         mkBtn(
-          a.customBg || "#2563eb",
+          a.customBg || "#3b3fd8",
           a.customText || "#ffffff",
           Icon
             ? e.jsx(Icon, {
@@ -89,7 +91,7 @@ function nlsDockPreview(props) {
       const chatImg = a.chatImg || "";
       buttons.push(
         mkBtn(
-          a.chatBg || "#2563eb",
+          a.chatBg || "#3b3fd8",
           a.chatText || "#ffffff",
           chatImg
             ? e.jsx("img", {
@@ -109,7 +111,7 @@ function nlsDockPreview(props) {
     } else if (key === "language" && a.showLang !== !1) {
       buttons.push(
         mkBtn(
-          a.langBg || a.a11yBg || "#0f766e",
+          a.langBg || a.a11yBg || "#3b3fd8",
           a.langText || a.a11yText || "#ffffff",
           e.jsx("img", {
             src: F,
@@ -121,7 +123,7 @@ function nlsDockPreview(props) {
     } else if (key === "accessibility" && a.showA11y !== !1) {
       buttons.push(
         mkBtn(
-          a.a11yBg || "#0f766e",
+          a.a11yBg || "#3b3fd8",
           a.a11yText || "#ffffff",
           e.jsx("img", {
             src: T,
@@ -135,7 +137,7 @@ function nlsDockPreview(props) {
   if (!buttons.length && a.showA11y !== !1) {
     buttons.push(
       mkBtn(
-        a.a11yBg || "#0f766e",
+        a.a11yBg || "#3b3fd8",
         a.a11yText || "#ffffff",
         e.jsx("img", {
           src: T,
@@ -415,14 +417,14 @@ export function AccessibilityPage() {
       enableLivechat: !1,
       liveChatInDock: !0,
       liveChatButtonImage: "",
-      liveChatButtonBg: "#2563eb",
+      liveChatButtonBg: "#3b3fd8",
       liveChatButtonText: "#ffffff",
       liveChatButtonIconSize: 22,
       customButtonEnabled: !1,
       customButtonUrl: "",
       customButtonLabel: "Custom",
       customButtonIcon: "link",
-      customButtonBg: "#2563eb",
+      customButtonBg: "#3b3fd8",
       customButtonText: "#ffffff",
       customButtonOpenNewTab: !0,
       dockButtonOrder: ["custom", "chat", "language", "accessibility"],
@@ -469,9 +471,9 @@ export function AccessibilityPage() {
       buttonSize: 52,
       buttonIconSize: 26,
       buttonGap: 10,
-      accessibilityButtonBg: "#0f766e",
+      accessibilityButtonBg: "#3b3fd8",
       accessibilityButtonText: "#ffffff",
-      languageButtonBg: "#0f766e",
+      languageButtonBg: "#3b3fd8",
       languageButtonText: "#ffffff",
       defaultLanguage: "en",
       languages: ["en", "bn", "hi", "ar", "es", "fr", "de", "zh-CN", "ja", "ko"],
@@ -483,6 +485,8 @@ export function AccessibilityPage() {
       error: "",
     }),
     [h, x] = b.useState(!1),
+    [nlsLoadFailed, nlsSetLoadFailed] = b.useState(!1),
+    [nlsSaved, nlsSetSaved] = b.useState(null),
     [nlsCondMeta, nlsSetCondMeta] = b.useState({
       postTypes: [],
       categories: [],
@@ -507,8 +511,8 @@ export function AccessibilityPage() {
             method: "GET",
           }),
         ]);
-        if (!f.ok) throw new Error((S && S.message) || "Failed to load");
-        const loaded = S.settings || {};
+        if (!f.ok || !S || !S.settings || typeof S.settings !== "object") throw new Error((S && S.message) || "");
+        const loaded = S.settings;
         const conds =
           loaded.dockButtonConditions && typeof loaded.dockButtonConditions === "object"
             ? loaded.dockButtonConditions
@@ -564,9 +568,10 @@ export function AccessibilityPage() {
           });
         }
       } catch (f) {
+        nlsSetLoadFailed(!0);
         p((S) => ({
           ...S,
-          error: f.message || "Failed to load",
+          error: loadErrorText(f, "accessibility and language settings"),
         }));
       } finally {
         p((f) => ({
@@ -827,8 +832,10 @@ export function AccessibilityPage() {
           settings: a,
         }),
       });
-      if (!P.ok) throw new Error((M && M.message) || "Save failed");
-      o(M.settings || a);
+      if (!P.ok || !M || !M.settings) throw new Error((M && M.message) || "Save failed. Reload the page and try again.");
+      // Edits made while the save was running stay on screen, still unsaved.
+      o((cur) => (cur === a ? M.settings : cur));
+      nlsSetSaved({ value: M.settings });
       x(!0);
     } catch (P) {
       p((M) => ({
@@ -842,6 +849,7 @@ export function AccessibilityPage() {
       }));
     }
   };
+  const nlsDirty = useUnsaved(a, u.loading, nlsSaved);
   const nlsUid = b.useId();
   const nlsPosId = nlsUid + "-pos";
   const nlsLangId = nlsUid + "-lang";
@@ -850,7 +858,7 @@ export function AccessibilityPage() {
   const nlsUnitId = nlsUid + "-unit";
   const P = e.jsxs("button", {
     type: "button",
-    disabled: u.saving || u.loading,
+    disabled: u.saving || u.loading || nlsLoadFailed,
     onClick: y,
     className: "nls-btn nls-btn--primary",
     children: [
@@ -869,6 +877,8 @@ export function AccessibilityPage() {
       size: 18,
     }),
     footer: e.jsx(StickyFooter, {
+      status: "Ready",
+      dirty: nlsDirty,
       actions: P,
     }),
     children: [
@@ -1364,7 +1374,7 @@ export function AccessibilityPage() {
                                       children: [
                                         e.jsx(ColorField, {
                                           label: "Background",
-                                          value: a.accessibilityButtonBg || "#0f766e",
+                                          value: a.accessibilityButtonBg || "#3b3fd8",
                                           onChange: (M) => f("accessibilityButtonBg", M),
                                         }),
                                         e.jsx(ColorField, {
@@ -1373,12 +1383,12 @@ export function AccessibilityPage() {
                                           onChange: (M) => f("accessibilityButtonText", M),
                                         }),
                                         e.jsx(nlsFabPreview, {
-                                          bg: a.accessibilityButtonBg || "#0f766e",
+                                          bg: a.accessibilityButtonBg || "#3b3fd8",
                                           text: a.accessibilityButtonText || "#ffffff",
                                           label: "Live preview",
                                           iconSrc:
                                             ((window.nexulesuite_Admin || {}).pluginUrl || "") +
-                                            "public/images/accessibility-icon.png",
+                                            "public/images/accessibility-icon.svg",
                                           size: a.buttonSize,
                                           iconSize: a.buttonIconSize,
                                         }),
@@ -1473,7 +1483,7 @@ export function AccessibilityPage() {
                                         children: [
                                           e.jsx(ColorField, {
                                             label: "Background",
-                                            value: a.customButtonBg || "#2563eb",
+                                            value: a.customButtonBg || "#3b3fd8",
                                             onChange: (M) => f("customButtonBg", M),
                                           }),
                                           e.jsx(ColorField, {
@@ -1608,14 +1618,14 @@ export function AccessibilityPage() {
                                     btnSize: a.buttonSize,
                                     iconSize: a.buttonIconSize,
                                     gap: a.buttonGap,
-                                    a11yBg: a.accessibilityButtonBg || "#0f766e",
+                                    a11yBg: a.accessibilityButtonBg || "#3b3fd8",
                                     a11yText: a.accessibilityButtonText || "#ffffff",
-                                    langBg: a.languageButtonBg || a.accessibilityButtonBg || "#0f766e",
+                                    langBg: a.languageButtonBg || a.accessibilityButtonBg || "#3b3fd8",
                                     langText: a.languageButtonText || a.accessibilityButtonText || "#ffffff",
-                                    customBg: a.customButtonBg || "#2563eb",
+                                    customBg: a.customButtonBg || "#3b3fd8",
                                     customText: a.customButtonText || "#ffffff",
                                     customIcon: a.customButtonIcon || "link",
-                                    chatBg: a.liveChatButtonBg || "#2563eb",
+                                    chatBg: a.liveChatButtonBg || "#3b3fd8",
                                     chatText: a.liveChatButtonText || "#ffffff",
                                     chatImg: a.liveChatButtonImage || "",
                                     showCustom: !!a.customButtonEnabled,
@@ -1687,7 +1697,7 @@ export function AccessibilityPage() {
                                             );
                                           })(a.buttonIconSize, a.buttonSize);
                                           return e.jsx(nlsFabPreview, {
-                                            bg: a.customButtonBg || "#2563eb",
+                                            bg: a.customButtonBg || "#3b3fd8",
                                             text: a.customButtonText || "#ffffff",
                                             label: "Button preview",
                                             size: a.buttonSize,
@@ -1904,7 +1914,7 @@ export function AccessibilityPage() {
                                       children: [
                                         e.jsx(ColorField, {
                                           label: "Background",
-                                          value: a.languageButtonBg || "#0f766e",
+                                          value: a.languageButtonBg || "#3b3fd8",
                                           onChange: (M) => f("languageButtonBg", M),
                                         }),
                                         e.jsx(ColorField, {
@@ -1913,12 +1923,12 @@ export function AccessibilityPage() {
                                           onChange: (M) => f("languageButtonText", M),
                                         }),
                                         e.jsx(nlsFabPreview, {
-                                          bg: a.languageButtonBg || "#0f766e",
+                                          bg: a.languageButtonBg || "#3b3fd8",
                                           text: a.languageButtonText || "#ffffff",
                                           label: "Live preview",
                                           iconSrc:
                                             ((window.nexulesuite_Admin || {}).pluginUrl || "") +
-                                            "public/images/translate-icon.png",
+                                            "public/images/translate-icon.svg",
                                           size: a.buttonSize,
                                           iconSize: a.buttonIconSize,
                                         }),
